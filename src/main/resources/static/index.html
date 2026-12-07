@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CacheBreak</title>
+<style>
+:root{--bg:#090c0c;--pan:#0f1414;--pan2:#151c1b;--ln:#1e2927;--tx:#e8efed;--mu:#8a9a96;--ac:#19d3b0;--hit:#19d3b0;--miss:#4f8cff;--byp:#f2a93b;--sim:#ff5d6c;
+--ui:"Bahnschrift","Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;--mono:"Cascadia Mono",Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.5 var(--ui);display:flex;min-height:100vh}
+button,input,select{font:inherit;color:inherit}:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+#side{width:84px;flex:none;border-right:1px solid var(--ln);display:flex;flex-direction:column;align-items:center;padding:14px 0;gap:4px;position:sticky;top:0;height:100vh}
+#side a{width:72px;padding:10px 0 8px;text-align:center;color:var(--mu);text-decoration:none;font-size:11.5px;border-radius:8px}#side a:hover{color:var(--tx)}
+#side a.on{color:var(--ac);background:linear-gradient(90deg,#19d3b01f,transparent);box-shadow:inset 2px 0 var(--ac)}#side svg{display:block;margin:0 auto 3px}
+.logo{margin-bottom:14px}
+.wrap{flex:1;min-width:0}
+.bar{display:flex;align-items:center;gap:12px;padding:16px 24px;border-bottom:1px solid var(--ln);flex-wrap:wrap}.bar h1{margin:0;font-size:24px;font-weight:600;flex:1;min-width:160px}
+.chip{display:inline-flex;gap:7px;align-items:center;padding:3px 11px;border:1px solid var(--ln);border-radius:99px;font-size:12.5px;background:var(--pan);white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--mu)}.ok .dot{background:var(--hit)}.bad .dot{background:var(--sim)}.warn .dot{background:var(--byp)}
+.btn{background:var(--pan2);border:1px solid var(--ln);border-radius:8px;padding:6px 14px;cursor:pointer}.btn:hover{border-color:var(--ac)}.btn.p{background:var(--ac);border-color:var(--ac);color:#02201a;font-weight:650}
+main{padding:20px 24px 40px;display:grid;grid-template-columns:repeat(12,1fr);gap:16px}
+.note{grid-column:1/-1;color:var(--byp);font-size:13px;border:1px solid #f2a93b44;background:#f2a93b10;border-radius:8px;padding:8px 14px}
+.pan{background:var(--pan);border:1px solid var(--ln);border-radius:6px;min-width:0;grid-column:span 4;display:flex;flex-direction:column}
+.s3{grid-column:span 3}.s5{grid-column:span 5}.s6{grid-column:span 6}.s7{grid-column:span 7}.s8{grid-column:span 8}.s12{grid-column:1/-1}
+.ph{display:flex;align-items:center;gap:8px;padding:11px 14px;font-weight:600;background:linear-gradient(90deg,#19d3b012,transparent);border-bottom:1px solid var(--ln);position:relative}
+.ph:after{content:"";position:absolute;left:0;bottom:-1px;width:64px;height:1px;background:var(--ac)}.ph svg{color:var(--ac)}
+.pb{padding:14px;flex:1;min-height:0}
+@media(max-width:1100px){.pan,.s3,.s5,.s6,.s7,.s8{grid-column:span 6}}
+@media(max-width:760px){body{flex-direction:column}#side{width:100%;height:auto;position:static;flex-direction:row;overflow-x:auto;border:0;border-bottom:1px solid var(--ln);padding:8px}.logo{display:none}#side a{width:auto;min-width:68px;flex:none}
+ main{padding:14px;gap:12px}.pan,.s3,.s5,.s6,.s7,.s8{grid-column:1/-1}.bar{padding:12px 14px}}
+.legend{display:grid;gap:8px;font-size:13px}.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:8px;vertical-align:middle}
+.big{font-size:30px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.1}.cap{color:var(--mu);font-size:12.5px}
+.rl{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--ln)}.rl:last-child{border:0}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--ln);white-space:nowrap}th{color:var(--mu);font-weight:500;font-size:12.5px}
+tr.r{cursor:pointer}tr.r:hover td,tr.r.sel td{background:var(--pan2)}tr.r.sel td:first-child{box-shadow:inset 2px 0 var(--ac)}
+.mono{font-family:var(--mono);font-size:12.5px}.HIT{color:var(--hit)}.MISS{color:var(--miss)}.BYPASS{color:var(--byp)}.SIM,.MODE{color:var(--sim)}
+.tools{display:flex;gap:8px;flex-wrap:wrap;padding:12px 14px;border-bottom:1px solid var(--ln)}
+input,select{background:var(--pan2);border:1px solid var(--ln);border-radius:6px;padding:6px 10px}
+pre{background:var(--bg);border:1px solid var(--ln);border-radius:6px;padding:10px;overflow:auto;font:12.5px/1.6 var(--mono);margin:8px 0}
+.tabs{display:flex;gap:16px;border-bottom:1px solid var(--ln)}.tabs button{background:none;border:0;border-bottom:2px solid transparent;padding:6px 0;color:var(--mu);cursor:pointer}.tabs button.on{color:var(--tx);border-color:var(--ac)}
+.empty{padding:28px;text-align:center;color:var(--mu)}.empty b{display:block;color:var(--tx);margin-bottom:4px}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--ln);border-radius:8px;overflow:hidden}.seg label{padding:12px;cursor:pointer;background:var(--pan2)}.seg input{display:none}.seg b{display:block}
+.seg label:first-child:has(input:checked){background:#ff5d6c1c;box-shadow:inset 0 -3px var(--sim)}.seg label:last-child:has(input:checked){background:#19d3b01a;box-shadow:inset 0 -3px var(--hit)}
+.kv{display:grid;grid-template-columns:1fr 1fr 34px;gap:6px;margin-bottom:6px}
+.lanes,.step{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.lanes{color:var(--mu);font-size:12.5px;text-align:center;padding-bottom:6px;border-bottom:1px solid var(--ln)}
+.step{margin:8px 0;opacity:0;transform:translateY(5px);transition:.3s}.step.in{opacity:1;transform:none}.step div{padding:8px 10px;font-size:12.5px;border-radius:6px}.step .a{background:var(--pan2);border:1px solid var(--ln)}
+.vd{margin-top:12px;padding:12px 14px;border-radius:8px;border:1px solid}.vd.bad{border-color:var(--sim);background:#ff5d6c12}.vd.good{border-color:var(--hit);background:#19d3b012}
+.ev{display:flex;gap:12px;padding:8px 14px;border-bottom:1px solid var(--ln);cursor:pointer;width:100%;background:none;border-left:0;border-right:0;border-top:0;text-align:left}.ev:hover,.ev.sel{background:var(--pan2)}
+#toast{position:fixed;right:18px;bottom:18px;background:var(--pan2);border:1px solid var(--ac);padding:10px 16px;border-radius:8px;display:none;z-index:9}
+dialog{background:var(--pan);color:var(--tx);border:1px solid var(--ln);border-radius:8px;max-width:420px}dialog::backdrop{background:#000a}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<nav id="side" aria-label="Main"></nav>
+<div class="wrap"><div class="bar"><h1 id="ttl"></h1><span class="chip" id="conn"></span><span class="chip" id="modep"></span><button class="btn" id="ref">Refresh</button></div><main id="view"></main></div>
+<div id="toast" role="status"></div>
+<script>
+"use strict";
+/* ===== API adapter. Contracts = project plan section 18 (Dashboard API). Backend status of each is UNVERIFIED here. Pages never call fetch. ===== */
+const ENDPOINTS={health:["GET","/health"],dashboard:["GET","/dashboard"],cache:["GET","/cache"],clear:["POST","/cache/clear"],mode:["GET","/mode"],setMode:["POST","/mode"],attackHeader:["POST","/attack/header"],attackQuery:["POST","/attack/query"],timeline:["GET","/timeline"]};
+/* POST /audit is in the plan but its schema is undefined, so it is intentionally not wired. */
+const store={get:(k,d)=>{try{return JSON.parse(localStorage.getItem("cb3."+k))??d}catch{return d}},set:(k,v)=>{try{localStorage.setItem("cb3."+k,JSON.stringify(v))}catch{}}};
+const cfg={base:store.get("api","/api"),demo:store.get("demo",true)};let MODE=null;
+/* Backend response types -> frontend domain models. UI code reads only these. */
+const MAP={dashboard:d=>({mode:d.mode,total:d.totalRequests,hits:d.cacheHits,misses:d.cacheMisses,size:d.cacheSize}),
+ cache:d=>(d.entries||[]).map(e=>({key:e.key,path:e.path,status:e.status,ttl:e.remainingTtlSeconds,lru:e.lruPosition,preview:e.bodyPreview})),
+ timeline:d=>(d.events||[]).map((e,i)=>({id:i,ts:e.timestamp,type:e.type,desc:e.description,path:e.path||"",key:e.cacheKey||""})),
+ health:d=>({dashboard:d.dashboard,origin:d.origin,proxy:d.proxy}),mode:d=>d.mode,
+ attack:d=>({type:d.attackType,mode:d.mode,aStatus:d.attackerCacheStatus,vStatus:d.victimCacheStatus,ok:d.attackSuccessful,aResp:d.attackerResponse,vResp:d.victimResponse,evidence:d.evidence||[]})};
+const MK={attackHeader:"attack",attackQuery:"attack",mode:"mode"};
+async function api(n,b){const[m,p]=ENDPOINTS[n];if(cfg.demo)return DEMOAPI(n,b);
+ try{const r=await fetch(cfg.base+p,{method:m,headers:b?{"Content-Type":"application/json"}:{},body:b?JSON.stringify(b):undefined,signal:AbortSignal.timeout(5000)});
+  const j=await r.json().catch(()=>null);if(!r.ok||!j||j.success===false)return{ok:false,err:(j&&j.message)||`HTTP ${r.status} from ${m} ${p}`};
+  const f=MAP[MK[n]||n];return{ok:true,data:f?f(j.data):j.data}}catch(e){return{ok:false,err:`Cannot reach ${m} ${cfg.base+p}`}}}
+
+/* ===== DEMO DATA (isolated). Backend-shaped, passed through the same mappers. Counters are derived from the demo event list so they always reconcile. ===== */
+const DEMO=(()=>{const events=[],T=Date.UTC(2026,11,6,9,0,0);let n=0;const add=(type,description,path="",cacheKey="")=>events.push({timestamp:new Date(T+(n++)*37000).toISOString(),type,description,path,cacheKey});
+ add("SERVER_STARTED","Services started");const seen={};
+ ["/home","/home","/reflect","/home","/account","/reflect","/home","/account","/reflect-query","/home","/reflect-query","/reflect"].forEach(p=>{const k="GET|"+p,hit=p!=="/account"&&seen[k];add("REQUEST_RECEIVED","GET "+p,p);
+  if(hit)add("CACHE_HIT","Served from cache",p,k);else{add("CACHE_MISS","Not in cache",p,k);add("ORIGIN_REQUEST","Fetching from origin",p,k);add("ORIGIN_RESPONSE","Origin responded 200",p,k);if(p!=="/account"){add("CACHE_INSERT","Stored response",p,k);seen[k]=1}}});
+ return{mode:"VULNERABLE",events,add,cache:Object.keys(seen).map((k,i)=>({key:k,path:k.slice(4),status:200,remainingTtlSeconds:60-i*11,lruPosition:i+1,bodyPreview:"Demo response for "+k.slice(4)}))}})();
+async function DEMOAPI(n,b){await new Promise(r=>setTimeout(r,120));const D=DEMO,E=D.events,c=t=>E.filter(e=>e.type===t).length,ok=data=>({ok:true,data});
+ if(n==="dashboard")return ok(MAP.dashboard({mode:D.mode,totalRequests:c("REQUEST_RECEIVED"),cacheHits:c("CACHE_HIT"),cacheMisses:c("CACHE_MISS"),cacheSize:D.cache.length}));
+ if(n==="cache")return ok(MAP.cache({entries:D.cache}));if(n==="timeline")return ok(MAP.timeline({events:E}));if(n==="health")return ok(null);if(n==="mode")return ok(D.mode);
+ if(n==="clear"){D.cache=[];return ok({cleared:true,remainingEntries:0})}
+ if(n==="setMode"){D.mode=b.mode;D.cache=[];D.add("MODE_CHANGED","Mode changed to "+b.mode);return ok({mode:b.mode,cacheCleared:true})}
+ const h=n==="attackHeader",path=h?"/reflect":"/reflect-query",sec=D.mode==="SECURE",kb="GET|"+path,ka=sec?kb+"|"+(h?"x-forwarded-host=":"theme=")+b.attackerValue:kb,v=b.attackerValue;
+ D.cache=[];D.add("ATTACK_STARTED",(h?"Header":"Query")+" poisoning started",path);D.add("REQUEST_RECEIVED","Attacker GET "+path,path);D.add("CACHE_MISS","Not in cache",path,ka);D.add("CACHE_INSERT","Stored response",path,ka);
+ D.add("VICTIM_REQUEST","Victim GET "+path,path);D.add("REQUEST_RECEIVED","Victim GET "+path,path);D.add(sec?"CACHE_MISS":"CACHE_HIT",sec?"Different key, fetched clean":"Served stored response",path,kb);D.add("ATTACK_COMPLETED","Attack completed",path);
+ D.cache=[{key:ka,path,status:200,remainingTtlSeconds:60,lruPosition:sec?2:1,bodyPreview:"Demo: reflects "+v}].concat(sec?[{key:kb,path,status:200,remainingTtlSeconds:60,lruPosition:1,bodyPreview:"Demo: clean response"}]:[]);
+ return ok(MAP.attack({attackType:h?"HEADER_POISONING":"QUERY_POISONING",mode:D.mode,attackerCacheStatus:"MISS",victimCacheStatus:sec?"MISS":"HIT",attackSuccessful:!sec,attackerResponse:"Demo response reflecting "+v,victimResponse:sec?"Demo clean response":"Demo response reflecting "+v,
+  evidence:["Attacker key: "+ka,"Victim key: "+kb,"Keys match: "+(ka===kb),"Victim cache status: "+(sec?"MISS":"HIT")]}))}
+
+const $=(s,e=document)=>e.querySelector(s),$$=(s,e=document)=>[...e.querySelectorAll(s)],esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const toast=m=>{const t=$("#toast");t.textContent=m;t.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display="none",2400)};
+const IC={overview:"M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",cache:"M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5",traffic:"M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4",sim:"M9 3h6M10 3v6l-5 9a2 2 0 002 3h10a2 2 0 002-3l-5-9V3",time:"M5 6h14M5 12h14M5 18h9",health:"M3 12h4l3-7 4 14 3-7h4",settings:"M4 7h10M18 7h2M4 17h2M10 17h10M16 4v6M8 14v6"};
+const ico=(k,s=18)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${IC[k]}"/></svg>`;
+const pan=(t,k,b,c="")=>`<section class="pan ${c}"><div class="ph">${ico(k,16)}${t}</div><div class="pb">${b}</div></section>`;
+const bare=(t,k,b,c="")=>`<section class="pan ${c}"><div class="ph">${ico(k,16)}${t}</div>${b}</section>`;
+const un=r=>`<div class="empty unav"><b>Unavailable</b>${esc(r.err)}<br>The documented endpoint did not answer. Use demo data in Settings, or check the API base URL.</div>`;
+const modeLabel=()=>MODE?(MODE==="SECURE"?"Secure":"Vulnerable")+" mode":"Mode unavailable";
+const demoNote=()=>cfg.demo?`<div class="note">DEMO DATA: sample values for design review. They are not live backend information.</div>`:"";
+const tc=t=>({CACHE_HIT:"var(--hit)",CACHE_INSERT:"var(--hit)",CACHE_MISS:"var(--miss)",CACHE_EXPIRED:"var(--byp)",LRU_EVICTION:"var(--byp)",ERROR:"var(--sim)",MODE_CHANGED:"var(--sim)",ATTACK_STARTED:"var(--sim)",ATTACK_COMPLETED:"var(--sim)",VICTIM_REQUEST:"var(--sim)"}[t]||"var(--mu)");
+const tag=t=>`<b style="color:${tc(t)}">${esc(t)}</b>`,v=z=>z==null||z===""?"n/a":esc(z);
+const ratio=d=>{const t=d.hits+d.misses;return t?Math.round(1000*d.hits/t)/10+"%":"n/a"}; /* the one hit-ratio formula: hits / (hits + misses) */
+const svc=x=>x==="UP"?"ok":x?"bad":"warn",svcTxt=x=>x==="UP"?"Up":x?String(x):"Not reported";
+const ask=(msg,okt)=>new Promise(res=>{const d=document.createElement("dialog");d.innerHTML=`<p>${msg}</p><div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" value="n">Cancel</button><button class="btn p" value="y">${okt}</button></div>`;
+ d.onclose=()=>{d.remove();res(d.returnValue==="y")};d.onclick=e=>{if(e.target.value){d.returnValue=e.target.value;d.close()}};document.body.append(d);d.showModal()});
+const clearCache=async()=>{if(!await ask("Clear all cache entries?","Clear cache"))return;const r=await api("clear");toast(r.ok?"Cache cleared":"Clear failed: "+r.err);go(1)};
+const P={};
+
+/* ===== Overview ===== */
+P.overview={t:"Overview",async r(){const[o,tl,hl]=await Promise.all([api("dashboard"),api("timeline"),api("health")]);let h=demoNote();
+ if(o.ok){const d=o.data,rest=d.total-d.hits-d.misses,oth=Math.max(rest,0),tot=Math.max(1,d.hits+d.misses+oth),C=2*Math.PI*52;let off=0;
+  const arcs=[[d.hits,"var(--hit)"],[d.misses,"var(--miss)"],[oth,"var(--mu)"]].map(([x,c])=>{const l=C*x/tot,r=`<circle cx="70" cy="70" r="52" fill="none" stroke="${c}" stroke-width="14" stroke-dasharray="${l} ${C-l}" stroke-dashoffset="${-off}" transform="rotate(-90 70 70)"/>`;off+=l;return r}).join("");
+  h+=pan("Cache outcomes","overview",`<div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap"><svg width="140" height="140" viewBox="0 0 140 140" role="img" aria-label="Cache outcome distribution"><circle cx="70" cy="70" r="52" fill="none" stroke="var(--ln)" stroke-width="14"/>${arcs}<text x="70" y="76" text-anchor="middle" fill="var(--tx)" font-size="26" font-weight="600">${d.total}</text></svg><div class="legend"><span><i style="background:var(--hit)"></i>Hit ${d.hits}</span><span><i style="background:var(--miss)"></i>Miss ${d.misses}</span>${oth?`<span><i style="background:var(--mu)"></i>Neither ${oth}</span>`:""}</div></div>`);
+  h+=pan("Request path","traffic",`<svg viewBox="0 0 260 150" width="100%" role="img" aria-label="Requests split into cache hits and origin fetches"><path d="M20 10h220l-30 44H50z" fill="#19d3b022" stroke="var(--ln)"/><path d="M50 58h160l-24 44H74z" fill="#4f8cff22" stroke="var(--ln)"/><text x="130" y="30" text-anchor="middle" fill="var(--tx)" font-size="17" font-weight="600">${d.total}</text><text x="130" y="46" text-anchor="middle" fill="var(--mu)" font-size="11">requests at proxy</text>
+  <text x="130" y="80" text-anchor="middle" fill="var(--hit)" font-size="17" font-weight="600">${d.hits}</text><text x="130" y="95" text-anchor="middle" fill="var(--mu)" font-size="11">hits served from cache</text><text x="130" y="126" text-anchor="middle" fill="var(--miss)" font-size="17" font-weight="600">${d.misses}</text><text x="130" y="142" text-anchor="middle" fill="var(--mu)" font-size="11">misses (origin fetch)</text></svg>`);
+  h+=pan("Cache","cache",`<div class="big">${v(d.size)} <span class="cap">entries</span></div><div class="rl" style="margin-top:12px"><span class="cap">Hit ratio (hits ÷ hits + misses)</span><b>${ratio(d)}</b></div><div class="rl"><span class="cap">Security mode</span><b>${d.mode==="SECURE"?"Secure":d.mode==="VULNERABLE"?"Vulnerable":v(d.mode)}</b></div>${rest?`<div class="rl"><span class="cap">${rest>0?"Requests with no hit or miss":"Counters do not reconcile"}</span><b class="${rest>0?"":"MODE"}">${rest}</b></div>`:""}`)}
+ else h+=pan("Overview","overview",un(o),"s12");
+ if(tl.ok){const t=tl.data.filter(e=>e.type==="CACHE_HIT"||e.type==="CACHE_MISS"),n=Math.min(8,Math.max(2,t.length)),sz=Math.max(1,Math.ceil(t.length/n)),B=Array.from({length:n},(_,i)=>{const q=t.slice(i*sz,(i+1)*sz),hh=q.filter(x=>x.type==="CACHE_HIT").length;return{h:hh,m:q.length-hh}}),mx=Math.max(1,...B.map(b=>Math.max(b.h,b.m))),pt=k=>B.map((b,i)=>`${30+i*(430/(n-1))},${110-b[k]/mx*95}`).join(" ");
+  h+=pan("Hits and misses over time","time",t.length?`<svg viewBox="0 0 480 130" width="100%" role="img" aria-label="Hits and misses per interval"><path d="M30 110H470" stroke="var(--ln)"/><polyline points="${pt("h")}" fill="none" stroke="var(--hit)" stroke-width="2"/><polyline points="${pt("m")}" fill="none" stroke="var(--miss)" stroke-width="2"/></svg><div class="legend" style="display:flex;gap:16px"><span><i style="background:var(--hit)"></i>Hits</span><span><i style="background:var(--miss)"></i>Misses</span><span class="cap">Per ${sz} cache decisions, from timeline events</span></div>`:`<div class="empty"><b>No cache decisions yet</b>Send requests through the proxy.</div>`,"s8")}
+ else h+=pan("Hits and misses over time","time",un(tl),"s8");
+ h+=pan("System status","health",cfg.demo?`<div class="empty"><b>Not checked</b>Demo mode does not check services.</div>`:hl.ok?[["Dashboard","dashboard"],["Origin","origin"],["Proxy","proxy"]].map(([n,k])=>`<div class="rl"><span>${n}</span><span class="chip ${svc(hl.data[k])}"><span class="dot"></span>${svcTxt(hl.data[k])}</span></div>`).join(""):un(hl),"s4");
+ h+=bare("Recent events","time",tl.ok?(tl.data.length?`<div class="tw"><table><thead><tr><th>Time</th><th>Event</th><th>Path</th><th>Cache key</th><th>Description</th></tr></thead><tbody>${tl.data.slice(-8).reverse().map(e=>`<tr><td class="mono">${v(e.ts.slice(11,19))}</td><td>${tag(e.type)}</td><td class="mono">${v(e.path)}</td><td class="mono">${v(e.key)}</td><td>${v(e.desc)}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty"><b>No events yet</b></div>`):`<div class="pb">${un(tl)}</div>`,"s12");
+ return h}};
+
+/* ===== Cache Inspector ===== */
+P.cache={t:"Cache Inspector",sel:null,q:"",async r(){const r=await api("cache");if(!r.ok)return pan("Cache entries","cache",un(r),"s12");const S=P.cache,rows=r.data.filter(e=>(e.key+e.path).toLowerCase().includes(S.q)).sort((a,b)=>(a.lru??1e9)-(b.lru??1e9)),x=rows.find(e=>e.key===S.sel);
+ return demoNote()+bare("Cache entries","cache",`<div class="tools"><input id="q" placeholder="Search key or path" value="${esc(S.q)}" aria-label="Search"><button class="btn" id="clr">Clear cache</button><span class="cap" style="align-self:center">LRU 1 = most recently used</span></div><div class="tw"><table><thead><tr><th>LRU</th><th>Cache key</th><th>Path</th><th>HTTP</th><th>Remaining TTL</th><th>Preview</th></tr></thead><tbody>${rows.map(e=>`<tr class="r ${e.key===S.sel?"sel":""}" data-k="${esc(e.key)}"><td>${v(e.lru)}</td><td class="mono">${v(e.key)}</td><td class="mono">${v(e.path)}</td><td>${v(e.status)}</td><td>${e.ttl==null?"n/a":e.ttl+"s"}</td><td>${v(e.preview)}</td></tr>`).join("")||`<tr><td colspan="6"><div class="empty"><b>Cache is empty</b>Entries appear after cacheable GET responses are stored.</div></td></tr>`}</tbody></table></div>`,"s7")+
+ pan("Entry details","cache",x?`<p class="cap">Cache key</p><pre>${esc(x.key)}</pre><p class="cap">Entry as returned by the API</p><pre>${esc(JSON.stringify(x,null,2))}</pre><p class="cap">Response headers, full body and creation or expiry time are held by the cache but not returned by the planned GET /cache contract.</p>`:`<div class="empty"><b>Select an entry</b>Its key and stored fields appear here.</div>`,"s5")},
+ bind(){const S=P.cache;$("#q").oninput=e=>{S.q=e.target.value.toLowerCase();go(1)};$("#clr").onclick=clearCache;$$("tr.r").forEach(t=>t.onclick=()=>{S.sel=t.dataset.k;go(1)})}};
+
+/* ===== Traffic Monitor: built from timeline events, the only request data the plan exposes ===== */
+const TR=["REQUEST_RECEIVED","VICTIM_REQUEST","CACHE_HIT","CACHE_MISS","ORIGIN_REQUEST","ORIGIN_RESPONSE"];
+P.traffic={t:"Traffic Monitor",sel:null,q:"",o:"",async r(){const r=await api("timeline");if(!r.ok)return pan("Request events","traffic",un(r),"s12");const S=P.traffic,rows=r.data.filter(e=>TR.includes(e.type)&&(!S.o||e.type===S.o)&&(e.path+e.key).toLowerCase().includes(S.q)).reverse(),x=rows.find(e=>e.id===S.sel);
+ return demoNote()+bare("Request events","traffic",`<div class="tools"><input id="q" placeholder="Filter by path or key" value="${esc(S.q)}" aria-label="Filter"><select id="o" aria-label="Event type"><option value="">All request events</option>${TR.map(t=>`<option ${S.o===t?"selected":""}>${t}</option>`).join("")}</select></div><div class="tw"><table><thead><tr><th>Time</th><th>Event</th><th>Path</th><th>Cache key</th></tr></thead><tbody>${rows.map(e=>`<tr class="r ${e.id===S.sel?"sel":""}" data-i="${e.id}"><td class="mono">${v(e.ts.slice(11,19))}</td><td>${tag(e.type)}</td><td class="mono">${v(e.path)}</td><td class="mono">${v(e.key)}</td></tr>`).join("")||`<tr><td colspan="4"><div class="empty"><b>No request events</b></div></td></tr>`}</tbody></table></div>`,"s7")+
+ pan("Event details","traffic",(x?`<pre>${esc(JSON.stringify(x,null,2))}</pre>`:`<div class="empty"><b>Select an event</b></div>`)+`<p class="cap">Planned, no contract yet: method, request and response headers and status per request. This page needs a request-inspection endpoint to show them.</p>`,"s5")},
+ bind(){const S=P.traffic;$("#q").oninput=e=>{S.q=e.target.value.toLowerCase();go(1)};$("#o").onchange=e=>{S.o=e.target.value;go(1)};$$("tr.r").forEach(t=>t.onclick=()=>{S.sel=+t.dataset.i;go(1)})}};
+
+/* ===== Attack Simulator: the two scenarios in the plan. Outcomes are shown only as the backend reports them. ===== */
+const SC={header:{n:"Header Poisoning",path:"/reflect",inp:"X-Forwarded-Host",val:"attacker.example",ep:"attackHeader"},query:{n:"Query Poisoning",path:"/reflect-query",inp:"theme",val:"attacker-theme",ep:"attackQuery"}};
+P.sim={t:"Attack Simulator",sc:"header",val:SC.header.val,busy:false,res:null,err:"",hist:[],
+ async r(){const S=P.sim,sc=SC[S.sc],R=S.res,pre=z=>`<pre>${esc(z==null?"n/a":typeof z==="string"?z:JSON.stringify(z,null,2))}</pre>`;
+ const seq=R?`<div class="lanes"><span>Attacker</span><span>Proxy and cache</span><span>Victim</span></div>${[[0,S.sc==="header"?"X-Forwarded-Host: "+R.sent:"?theme="+R.sent],[1,"Cache "+v(R.aStatus)],[2,"Normal request, same path"],[1,"Cache "+v(R.vStatus)]].map(([l,t])=>`<div class="step in">${[0,1,2].map(c=>`<div class="${c===l?"a":""}">${c===l?esc(t):""}</div>`).join("")}</div>`).join("")}
+  <div class="vd ${R.ok===true?"bad":R.ok===false?"good":""}"><b>${R.ok===true?"Backend reports the victim received the attacker-influenced response.":R.ok===false?"Backend reports no poisoning in this run.":"The backend did not report an outcome."}</b>${R.demo?`<div class="cap">Demo result generated in the browser, not by the backend.</div>`:""}</div>
+  <div class="row2" style="gap:12px"><div><p class="cap">Attacker response</p>${pre(R.aResp)}</div><div><p class="cap">Victim response</p>${pre(R.vResp)}</div></div>`
+  :S.err?`<div class="empty"><b>Attack not completed</b>${esc(S.err)}<br>No result is shown because the backend confirmed nothing.</div>`:`<div class="empty"><b>Nothing sent yet</b>Choose a scenario and run it. Results appear only after the backend answers.</div>`;
+ const cmp=["header","query"].flatMap(k=>["VULNERABLE","SECURE"].map(m=>{const q=[...S.hist].reverse().find(x=>x.sc===k&&x.mode===m);return`<tr><td>${SC[k].n}</td><td>${m==="SECURE"?"Secure":"Vulnerable"}</td>${q?`<td class="${q.aStatus}">${v(q.aStatus)}</td><td class="${q.vStatus}">${v(q.vStatus)}</td><td>${q.ok==null?"n/a":q.ok?"Poisoned":"Not poisoned"}</td><td>${q.aResp===q.vResp?"Identical":"Different"}</td><td>${q.demo?"Demo":"Backend"}</td>`:`<td colspan="5" class="cap">Not run this session</td>`}</tr>`})).join("");
+ return`<div class="note">${cfg.demo?"DEMO SIMULATION: results are generated in your browser, not by the CacheBreak backend.":"CONNECTED: runs call "+esc(cfg.base)+"/attack/*. Nothing is shown as successful unless the backend reports it."}</div>`+
+ pan("Security mode","settings",`<div class="seg" role="radiogroup" aria-label="Security mode"><label><input type="radio" name="m" value="VULNERABLE" ${MODE==="VULNERABLE"?"checked":""}><b>Vulnerable</b><span class="cap">Key ignores the tested input</span></label><label><input type="radio" name="m" value="SECURE" ${MODE==="SECURE"?"checked":""}><b>Secure</b><span class="cap">Key includes the tested input</span></label></div><p class="cap">Policy per project plan: ${MODE==="SECURE"?"the tested input is part of the cache key, so the victim does not get the attacker's response.":MODE?"the cache key ignores the tested input, so a poisoned response can be reused.":"mode unavailable."} Switching mode clears the cache.</p><button class="btn" id="clr">Clear cache</button>`,"s4")+
+ pan("Scenario","sim",`<select id="sc" aria-label="Scenario" style="width:100%">${Object.entries(SC).map(([k,c])=>`<option value="${k}" ${k===S.sc?"selected":""}>${c.n}</option>`).join("")}</select><div class="rl" style="margin-top:10px"><span class="cap">Target</span><span class="mono">GET ${sc.path}</span></div><div class="rl"><span class="cap">Tested input</span><span class="mono">${sc.inp}</span></div><p class="cap" style="margin-bottom:4px">Attacker value</p><input id="val" value="${esc(S.val)}" style="width:100%" aria-label="Attacker value"><p id="err" style="color:var(--sim)"></p><button class="btn p" id="go" ${S.busy||!MODE?"disabled":""}>${S.busy?"Running…":"Run attack"}</button><p class="cap">Per the plan, each run starts with a cache clear.</p>`,"s4")+
+ pan("Result","traffic",seq,"s4")+
+ pan("Evidence","overview",R?(R.evidence.length?R.evidence.map(e=>`<div class="rl"><span class="mono">${esc(typeof e==="string"?e:JSON.stringify(e))}</span></div>`).join(""):`<div class="empty"><b>No evidence returned</b>The backend sent an empty evidence list.</div>`):`<div class="empty"><b>No result yet</b></div>`,"s6")+
+ bare("Vulnerable versus Secure (this session)","sim",`<div class="tw"><table><thead><tr><th>Scenario</th><th>Mode</th><th>Attacker</th><th>Victim</th><th>Outcome</th><th>Responses</th><th>Source</th></tr></thead><tbody>${cmp}</tbody></table></div>`,"s6")+
+ pan("Differential Cache Key Audit (planned)","sim",`<p class="cap">Optional P3 feature, not available. POST /audit has no defined schema. Planned result fields: input changed, first and second cache key, keys match, responses differ, victim received affected response, final assessment.</p>`,"s12")},
+ bind(){const S=P.sim;$("#clr").onclick=clearCache;$("#sc").onchange=e=>{S.sc=e.target.value;S.val=SC[S.sc].val;S.res=null;S.err="";go(1)};$("#val").oninput=e=>S.val=e.target.value;
+ $$("input[name=m]").forEach(i=>i.onchange=async()=>{if(i.value===MODE)return;if(!await ask(`Switch to ${i.value==="SECURE"?"Secure":"Vulnerable"} mode? This clears the cache.`,"Switch mode")){go(1);return}const r=await api("setMode",{mode:i.value});toast(r.ok?"Mode changed, cache cleared":"Mode change failed: "+r.err);await hdr();go(1)});
+ $("#go").onclick=async()=>{const bad=!S.val.trim()?"Enter a value.":!/^[\w.\-]{1,64}$/.test(S.val)?"Use 1 to 64 letters, digits, dot, dash or underscore.":"";$("#err").textContent=bad;if(bad)return;
+  S.busy=true;S.err="";go(1);const r=await api(SC[S.sc].ep,{attackerValue:S.val});S.busy=false;if(r.ok){S.res={...r.data,demo:cfg.demo,sent:S.val,sc:S.sc};S.hist.push(S.res)}else{S.res=null;S.err=r.err}go(1);hdr()}}};
+
+/* ===== Security Timeline: the 14 event types named in the plan ===== */
+const EVT=["SERVER_STARTED","REQUEST_RECEIVED","CACHE_HIT","CACHE_MISS","ORIGIN_REQUEST","ORIGIN_RESPONSE","CACHE_INSERT","CACHE_EXPIRED","LRU_EVICTION","ATTACK_STARTED","ATTACK_COMPLETED","VICTIM_REQUEST","MODE_CHANGED","ERROR"];
+P.time={t:"Security Timeline",q:"",ty:"",sel:null,async r(){const r=await api("timeline");if(!r.ok)return pan("Events","time",un(r),"s12");const S=P.time,rows=r.data.filter(e=>(!S.ty||e.type===S.ty)&&(e.desc+e.path+e.key).toLowerCase().includes(S.q)).reverse(),x=rows.find(e=>e.id===S.sel);
+ return demoNote()+bare("Event stream","time",`<div class="tools"><input id="q" placeholder="Search events" value="${esc(S.q)}" aria-label="Search events"><select id="ty" aria-label="Event type"><option value="">All types</option>${EVT.map(t=>`<option ${S.ty===t?"selected":""}>${t}</option>`).join("")}</select></div>${rows.map(e=>`<button class="ev ${e.id===S.sel?"sel":""}" data-i="${e.id}"><span class="mono cap">${v(e.ts.slice(11,19))}</span><span style="min-width:150px">${tag(e.type)}</span><span>${v(e.desc)} <span class="mono cap">${esc(e.path)}</span></span></button>`).join("")||`<div class="empty"><b>No events match</b></div>`}`,"s7")+pan("Event details","time",x?`<pre>${esc(JSON.stringify(x,null,2))}</pre>`:`<div class="empty"><b>Select an event</b></div>`,"s5")},
+ bind(){const S=P.time;$("#q").oninput=e=>{S.q=e.target.value.toLowerCase();go(1)};$("#ty").onchange=e=>{S.ty=e.target.value;go(1)};$$(".ev").forEach(b=>b.onclick=()=>{S.sel=+b.dataset.i;go(1)})}};
+
+/* ===== System Health: only what GET /health reports ===== */
+P.health={t:"System Health",async r(){const hl=await api("health"),t0=performance.now();let d;try{const x=await fetch(location.pathname,{method:"HEAD"});d=x.ok?{c:"ok",m:`This page was served (${Math.round(performance.now()-t0)} ms)`}:{c:"bad",m:"HTTP "+x.status}}catch(e){d={c:"bad",m:e.message}}
+ const nv={c:"warn",m:"Demo mode: not checked"},lv=k=>cfg.demo?nv:hl.ok?{c:svc(hl.data[k]),m:"Reported by GET /health: "+svcTxt(hl.data[k])}:{c:"bad",m:hl.err};
+ const S=[["Dashboard server","127.0.0.1:8082",cfg.demo?d:hl.ok?lv("dashboard"):d],["Proxy server","127.0.0.1:8080",lv("proxy")],["Origin server","127.0.0.1:8081",lv("origin")],["Cache engine","",{c:"warn",m:"Not reported: the planned /health contract has no cache engine field"}],["API connectivity",esc(cfg.base),cfg.demo?nv:hl.ok?{c:"ok",m:"GET /health answered"}:{c:"bad",m:hl.err}]];
+ return S.map(([n,a,s])=>pan(n,"health",`<span class="chip ${s.c}"><span class="dot"></span>${{ok:"Reachable",bad:"Failing",warn:"Not verified"}[s.c]}</span><p class="mono cap">${a}</p><p class="cap">${esc(s.m)}<br>Checked ${new Date().toLocaleTimeString()}</p>`)).join("")}};
+
+/* ===== Settings (local to this browser) ===== */
+P.settings={t:"Settings",async r(){return pan("Data source (this browser only)","settings",`<label><input type="checkbox" id="dm" ${cfg.demo?"checked":""}> Use demo data</label><p class="cap">Turn off to call the Java backend through the API adapter.</p><input id="base" value="${esc(cfg.base)}" placeholder="API base URL, default /api" style="width:100%" aria-label="API base URL"><p><button class="btn p" id="sv">Save</button></p>`,"s6")+pan("Backend settings","settings",`<p class="cap">The project plan defines no backend settings. Security mode and cache clearing are on the Attack Simulator page, and cache clearing is also on the Cache Inspector page.</p>`,"s6")},
+ bind(){$("#sv").onclick=async()=>{cfg.demo=$("#dm").checked;cfg.base=$("#base").value.trim().replace(/\/$/,"")||"/api";store.set("demo",cfg.demo);store.set("api",cfg.base);await hdr();toast("Settings saved")}}};
+
+/* ===== shell ===== */
+const KEYS=["overview","cache","traffic","sim","time","health","settings"];let cur=KEYS.includes(location.hash.slice(1))?location.hash.slice(1):"overview";
+async function hdr(){const c=$("#conn");c.className="chip "+(cfg.demo?"warn":"");c.innerHTML=`<span class="dot"></span>${cfg.demo?"Demo data":"Live: "+esc(cfg.base)}`;
+ const m=await api("mode");MODE=m.ok?m.data:null;$("#modep").innerHTML=`<span class="dot" style="background:${MODE==="SECURE"?"var(--hit)":MODE?"var(--sim)":"var(--mu)"}"></span>${modeLabel()}`;
+ if(!cfg.demo){c.className="chip "+(m.ok?"ok":"bad");c.innerHTML=`<span class="dot"></span>${m.ok?"Backend reachable":"Backend unreachable"}`;c.title=m.err||""}}
+async function go(keep){const p=P[cur];$("#ttl").textContent=p.t;document.title=p.t+" · CacheBreak";
+ $("#side").innerHTML=`<svg class="logo" width="34" height="34" viewBox="0 0 28 28" aria-label="CacheBreak"><path d="M14 2 25 8v12L14 26 3 20V8z" fill="none" stroke="#19d3b0" stroke-width="2"/><path d="M9 11h6M13 17h6M15 11l-2 6" stroke="#ff5d6c" stroke-width="2" fill="none"/></svg>`+KEYS.map(k=>`<a href="#${k}" class="${k===cur?"on":""}" ${k===cur?'aria-current="page"':""}>${ico(k,22)}${P[k].t.split(" ")[0]}</a>`).join("");
+ const v=$("#view");if(!keep)v.innerHTML=`<div class="note" style="color:var(--mu);border-color:var(--ln);background:none">Loading…</div>`;const h=await p.r();if(p!==P[cur])return;v.innerHTML=h;if(p.bind&&!$(".unav",v))p.bind()}
+addEventListener("hashchange",()=>{const k=location.hash.slice(1);if(P[k]){cur=k;go()}});
+$("#ref").onclick=async()=>{hdr();await go(1);toast("Refreshed")};hdr().then(()=>go());
+</script></body></html>
