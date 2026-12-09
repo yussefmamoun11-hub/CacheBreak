@@ -1,6 +1,9 @@
 ﻿# CacheBreak — API & Integration Contracts
-Version: 0.1
-Status: DRAFT — Requires approval from Yussef and Ganna
+Version: 1.0
+Status: APPROVED — Frozen shared contract
+Approval date: 2026-12-09
+Approvals: Yussef and Ganna
+Change control: Any public API or behavioral change requires agreement from both developers and an update to this document before dependent implementation.
 
 ## 1. General Rules
 
@@ -64,6 +67,7 @@ Rules:
 - resize cannot reduce capacity below current size.
 - Null elements are rejected.
 - HeaderBag will use this implementation.
+- clear() removes all elements and resets size to zero; it retains the current backing capacity.
 
 ## 5. HeaderBag
 
@@ -89,6 +93,11 @@ Rules:
 - set replaces all existing values for that name.
 - entries returns a defensive snapshot.
 - HeaderBag must not expose its internal DynamicArray.
+- add(String, String) rejects null name/value and invalid empty names.
+- set(String, String) replaces every case-insensitive match and then stores exactly one value.
+- remove(String) returns true if at least one matching entry was removed; otherwise false.
+- allValues() and entries() return immutable snapshots detached from internal storage.
+- The implemented add(HeaderEntry) overload is part of the supported public API and applies the same validation as add(String, String).
 
 ## 6. RequestData
 
@@ -112,6 +121,10 @@ Rules:
 - body uses UTF-8 text for the MVP.
 - method, path, headers and body cannot be null.
 - absent query parameters produce an empty collection.
+- Query parameter keys and value lists are defensively copied; callers cannot mutate RequestData through returned collections.
+- Null query keys or null value lists are rejected.
+- path must be a non-empty absolute local path beginning with '/'.
+- HeaderBag is copied at construction and across component boundaries.
 
 ## 7. ResponseData
 
@@ -160,6 +173,7 @@ Rules:
 - response cannot be null.
 - cacheKey may be empty for BYPASS.
 - response must be independent of mutable cached data.
+- CacheResult must not expose mutable cached response state.
 
 ### OriginFetcher
 
@@ -168,8 +182,8 @@ Functional interface:
 ResponseData fetch(RequestData request) throws IOException;
 
 Rules:
-- Called only when a cacheable request misses.
-- Origin failures must not create cache entries.
+- Called when a request must be forwarded to Origin: cacheable MISS or BYPASS.
+- Origin failures propagate as IOException and must not create or replace cache entries.
 - No fake response should be stored after an Origin failure.
 
 ## 9. CachePolicy
@@ -191,8 +205,10 @@ CacheDecision contains:
 
 Rules:
 - Only GET is cacheable in the MVP.
-- Only successful responses may be stored.
+- Only successful responses (HTTP 2xx) may be stored.
 - TTL must be positive for cacheable responses.
+- CachePolicy evaluates request attributes and mode; CacheService validates the actual Origin response status before insertion.
+- Non-cacheable requests are forwarded to Origin and returned as BYPASS; BYPASS is never inserted.
 - Personalized /account responses are never shared.
 - Only explicitly approved routes are cacheable.
 - Policy must be deterministic.
@@ -230,6 +246,7 @@ Rules:
 - Repeated values preserved.
 - Selected header values must affect the key.
 - Different security-relevant inputs must not collide in Secure Mode.
+- Key serialization must be unambiguous; delimiter-only concatenation is insufficient unless escaping or length-prefixing prevents collisions.
 
 ## 11. CacheService
 
@@ -261,8 +278,12 @@ Rules:
 - ProxyServer depends only on CacheService.
 - CacheService owns cache orchestration.
 - Cache MISS invokes OriginFetcher.
+- BYPASS also invokes OriginFetcher but never reads from or writes to the cache.
 - Cache HIT returns a defensive response copy.
-- BYPASS does not create a cache entry.
+- Only successful Origin responses with positive TTL are inserted.
+- A failed Origin request is never cached.
+- totalRequests increments once per request handled; cacheHits, cacheMisses and cacheBypasses are mutually exclusive outcome counters.
+- cacheSize reflects the current number of non-expired entries.
 - Mode switching clears the existing cache atomically.
 - Cache counters remain cumulative when mode changes.
 
@@ -296,6 +317,11 @@ DoublyLinkedList proposed API:
 - boolean isEmpty()
 
 All structural operations must preserve list invariants.
+- addFirst rejects null elements.
+- remove(null) and remove(foreignNode) return false without changing the list.
+- removeLast(), getFirst() and getLast() return null when the list is empty.
+- moveToFront(null) and moveToFront(foreignNode) throw IllegalArgumentException; moving the current head is a no-op.
+- A removed node is detached from the list.
 
 ## 13. CacheStats
 
@@ -308,6 +334,9 @@ Proposed fields:
 - int cacheSize
 
 Counters must be thread-safe.
+- totalRequests counts all requests handled by CacheService.
+- cacheHits counts HIT outcomes; cacheMisses counts cacheable MISS outcomes; cacheBypasses counts BYPASS outcomes.
+- cacheSize is the current count of non-expired stored entries.
 
 ## 14. Timeline Contract
 
@@ -375,6 +404,8 @@ Returns:
 - dashboard
 - origin
 - proxy
+
+Each component reports an explicit live status; health must reflect actual reachability, not a hardcoded healthy value.
 
 ### GET /dashboard
 
@@ -468,6 +499,8 @@ Rules:
 - Use appropriate HTTP status codes.
 - Do not expose stack traces to the GUI.
 - Frontend and API share the same Origin.
+- Invalid request bodies or fields return 400; unknown routes return 404; unexpected failures return 500 with a generic message.
+- Dashboard values and attack evidence must come from live application state and actual execution.
 - No unnecessary CORS configuration.
 
 ## 16. Security Scenario Contracts
@@ -538,21 +571,31 @@ The initial implementation prioritizes correctness and deterministic tests over 
 - Attack end-to-end tests wait for Proxy and Cache.
 - GUI may use mock data until Dashboard API is ready.
 - No developer changes another developer's owned files without coordination.
+- Temporary mock data is allowed only while an endpoint is genuinely unimplemented; it must be isolated and removed after live integration. The final dashboard must represent real backend state, operations, events, results and errors.
 
 ## 20. Dependency Decision
 
-Gson is proposed for JSON serialization/deserialization because the Dashboard API requires JSON.
+Gson is proposed for JSON serialization/deserialization for the Dashboard API.
 
-Do not modify pom.xml until both developers approve the dependency.
+Decision: DEFERRED. Do not add Gson or modify pom.xml until both developers explicitly approve the dependency and its version. Approval of this API contract does not authorize a new dependency.
 
 ## 21. Approval
 
-This document is a proposed shared contract.
+This document is the approved shared contract for the MVP.
 
-Before dependent implementation:
-- Yussef reviews cache and structures contracts.
-- Ganna reviews models, HTTP and dashboard contracts.
-- Both approve the method signatures.
-- Any agreed changes are committed to this document first.
+Approval record (2026-12-09):
+- Yussef: structures and cache contract review approved.
+- Ganna: models, HTTP and dashboard contract review approved.
+- Both developers approved the shared public APIs and integration boundaries.
 
-No implementation should rely on an unapproved signature.
+Frozen decisions:
+- DynamicArray and DoublyLinkedList APIs and edge-case behavior are defined above.
+- HeaderBag supports duplicate values, case-insensitive lookup, immutable snapshots, and the documented add(HeaderEntry) overload.
+- Gson remains deferred and requires a separate dependency decision.
+
+Change control:
+- Any change to a public method signature, endpoint, response shape, cache/security rule, or ownership boundary requires agreement from both developers.
+- Update this document first, increment the version, and only then implement dependent changes.
+- Implementation details may evolve without approval only when they do not change this contract.
+
+No implementation may rely on behavior outside this approved contract without documenting and approving the change first.
