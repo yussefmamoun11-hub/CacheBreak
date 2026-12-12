@@ -26,8 +26,10 @@ public record RequestData(
             throw new IllegalArgumentException("method cannot be blank");
         }
 
-        if (path.isBlank()) {
-            throw new IllegalArgumentException("path cannot be blank");
+        if (path.isBlank() || !path.startsWith("/")) {
+            throw new IllegalArgumentException(
+                    "path must be a non-empty absolute local path"
+            );
         }
 
         method = method.toUpperCase(java.util.Locale.ROOT);
@@ -46,6 +48,12 @@ public record RequestData(
         });
 
         queryParameters = Collections.unmodifiableMap(copy);
+        headers = headers.copy();
+    }
+
+    @Override
+    public HeaderBag headers() {
+        return headers.copy();
     }
 
     public byte[] bodyBytes() {
