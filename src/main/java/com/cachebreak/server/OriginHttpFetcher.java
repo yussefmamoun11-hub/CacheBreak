@@ -15,6 +15,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -62,9 +63,16 @@ public final class OriginHttpFetcher implements OriginFetcher {
                 .timeout(Duration.ofSeconds(10))
                 .method(request.method(), publisher);
 
-        for (HeaderEntry header : request.headers().entries()) {
+        HeaderBag requestHeaders = request.headers();
+        Set<String> excludedHeaders = new HashSet<>(HOP_BY_HOP_HEADERS);
+        for (String connectionValue : requestHeaders.allValues("Connection")) {
+            for (String token : connectionValue.split(",")) {
+                excludedHeaders.add(token.trim().toLowerCase(Locale.ROOT));
+            }
+        }
+        for (HeaderEntry header : requestHeaders.entries()) {
             String lowerName = header.name().toLowerCase(Locale.ROOT);
-            if (HOP_BY_HOP_HEADERS.contains(lowerName)) {
+            if (excludedHeaders.contains(lowerName)) {
                 continue;
             }
             builder.header(header.name(), header.value());

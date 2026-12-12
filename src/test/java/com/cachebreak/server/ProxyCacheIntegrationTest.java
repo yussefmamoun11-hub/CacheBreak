@@ -24,13 +24,14 @@ class ProxyCacheIntegrationTest {
     private OriginServer origin;
     private ProxyServer proxy;
     private CacheService cacheService;
+    private TimelineLogger timeline;
     private HttpClient client;
 
     @BeforeEach
     void setUp() throws Exception {
         origin = new OriginServer(0);
         origin.start();
-        TimelineLogger timeline = new TimelineLogger();
+        timeline = new TimelineLogger();
         cacheService = new CacheService(
                 new CacheStore<CacheEntry>(10),
                 new CachePolicy(),
@@ -40,7 +41,7 @@ class ProxyCacheIntegrationTest {
                 SecurityMode.VULNERABLE,
                 timeline::add
         );
-        proxy = new ProxyServer(0, origin.getPort(), cacheService);
+        proxy = new ProxyServer(0, origin.getPort(), cacheService, timeline::add);
         proxy.start();
         client = HttpClient.newHttpClient();
     }
@@ -116,6 +117,47 @@ class ProxyCacheIntegrationTest {
         assertEquals("theme: dark", dark.body());
         assertEquals("theme: light", light.body());
         assertEquals("MISS", light.headers().firstValue("X-Cache-Status").orElseThrow());
+    }
+
+    @Test
+    void proxyRecordsRequestReceivedBeforeCacheOutcome() throws Exception {
+        get("/home", null, null);
+
+        assertEquals("REQUEST_RECEIVED", timeline.getEvents().get(0).type());
+        assertEquals("CACHE_MISS", timeline.getEvents().get(1).type());
+    }
+
+    @Test
+    void connectionNominatedRequestHeaderIsNotForwardedToOrigin() throws Exception {
+        try (java.net.Socket socket = new java.net.Socket("127.0.0.1", proxy.getPort())) {
+            socket.setSoTimeout(5000);
+            String request = "GET /reflect HTTP/1.1\r\n"
+                    + "Host: 127.0.0.1\r\n"
+                    + "Connection: X-Forwarded-Host, close\r\n"
+                    + "X-Forwarded-Host: attacker.lab\r\n\r\n";
+            socket.getOutputStream().write(request.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            socket.getOutputStream().flush();
+            java.io.ByteArrayOutputStream responseBytes = new java.io.ByteArrayOutputStream();
+            java.io.InputStream responseStream = socket.getInputStream();
+            String response;
+            while (true) {
+                int nextByte = responseStream.read();
+                if (nextByte < 0) {
+                    break;
+                }
+                responseBytes.write(nextByte);
+                response = responseBytes.toString(java.nio.charset.StandardCharsets.UTF_8);
+                // The proxy may keep the HTTP/1.1 connection alive. Stop once
+                // the complete expected response body marker has arrived;
+                // waiting for EOF would incorrectly time out on keep-alive.
+                if (response.contains("X-Forwarded-Host: <missing>")) {
+                    break;
+                }
+            }
+            response = responseBytes.toString(java.nio.charset.StandardCharsets.UTF_8);
+            assertTrue(response.startsWith("HTTP/1.1 200") || response.startsWith("HTTP/1.0 200"), response);
+            assertTrue(response.contains("X-Forwarded-Host: <missing>"), response);
+        }
     }
 
     @Test

@@ -6,6 +6,7 @@ import com.cachebreak.model.HeaderBag;
 import com.cachebreak.model.HeaderEntry;
 import com.cachebreak.model.RequestData;
 import com.cachebreak.model.ResponseData;
+import com.cachebreak.model.TimelineEvent;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
@@ -19,6 +20,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -26,6 +28,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.Objects;
+import java.util.function.Consumer;
 
 /** Local reverse proxy. When CacheService is supplied, all requests pass through it. */
 public class ProxyServer implements AutoCloseable {
@@ -41,23 +45,35 @@ public class ProxyServer implements AutoCloseable {
     private final int originPort;
     private final HttpClient httpClient;
     private final CacheService cacheService;
+    private final Consumer<TimelineEvent> eventSink;
     private HttpServer server;
 
     public ProxyServer() {
-        this(8080, 8081, null);
+        this(8080, 8081, null, event -> { });
     }
 
     public ProxyServer(int proxyPort, int originPort) {
-        this(proxyPort, originPort, null);
+        this(proxyPort, originPort, null, event -> { });
     }
 
     /** Constructor for the integrated CacheService-backed proxy. */
     public ProxyServer(int proxyPort, int originPort, CacheService cacheService) {
+        this(proxyPort, originPort, cacheService, event -> { });
+    }
+
+    /** Constructor that also sends proxy lifecycle events to the shared timeline. */
+    public ProxyServer(
+            int proxyPort,
+            int originPort,
+            CacheService cacheService,
+            Consumer<TimelineEvent> eventSink
+    ) {
         validatePort(proxyPort, "Proxy");
         validatePort(originPort, "Origin");
         this.requestedProxyPort = proxyPort;
         this.originPort = originPort;
         this.cacheService = cacheService;
+        this.eventSink = Objects.requireNonNull(eventSink, "eventSink cannot be null");
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(3))
                 .followRedirects(HttpClient.Redirect.NEVER)
@@ -123,11 +139,24 @@ public class ProxyServer implements AutoCloseable {
 
     private void forwardThroughCache(HttpExchange exchange) throws IOException {
         RequestData request = toRequestData(exchange);
+        eventSink.accept(new TimelineEvent(
+                Instant.now(),
+                "REQUEST_RECEIVED",
+                "Proxy received a client request",
+                request.path(),
+                null
+        ));
         CacheResult result = cacheService.handle(request);
         ResponseData response = result.response();
 
+        HeaderBag responseHeaders = response.headers();
         Set<String> excluded = new HashSet<>(HOP_BY_HOP_HEADERS);
-        for (HeaderEntry header : response.headers().entries()) {
+        for (String connectionValue : responseHeaders.allValues("Connection")) {
+            for (String token : connectionValue.split(",")) {
+                excluded.add(token.trim().toLowerCase(Locale.ROOT));
+            }
+        }
+        for (HeaderEntry header : responseHeaders.entries()) {
             if (!excluded.contains(header.name().toLowerCase(Locale.ROOT))) {
                 exchange.getResponseHeaders().add(header.name(), header.value());
             }
@@ -156,9 +185,13 @@ public class ProxyServer implements AutoCloseable {
 
         Map<String, List<String>> query = parseQuery(uri.getRawQuery());
         HeaderBag headers = new HeaderBag();
-        exchange.getRequestHeaders().forEach((name, values) ->
-                values.forEach(value -> headers.add(name, value))
-        );
+        Set<String> excludedHeaders = getExcludedRequestHeaders(exchange);
+        exchange.getRequestHeaders().forEach((name, values) -> {
+            if (name == null || excludedHeaders.contains(name.toLowerCase(Locale.ROOT))) {
+                return;
+            }
+            values.forEach(value -> headers.add(name, value));
+        });
         String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
 
         return new RequestData(
@@ -247,6 +280,11 @@ public class ProxyServer implements AutoCloseable {
 
     private void copyResponseHeaders(HttpExchange exchange, HttpResponse<byte[]> response) {
         Set<String> excluded = new HashSet<>(HOP_BY_HOP_HEADERS);
+        response.headers().allValues("Connection").forEach(value -> {
+            for (String token : value.split(",")) {
+                excluded.add(token.trim().toLowerCase(Locale.ROOT));
+            }
+        });
         response.headers().map().forEach((name, values) -> {
             if (name == null || excluded.contains(name.toLowerCase(Locale.ROOT))) {
                 return;

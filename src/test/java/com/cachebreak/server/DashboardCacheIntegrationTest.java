@@ -120,6 +120,7 @@ class DashboardCacheIntegrationTest {
         );
 
         assertEquals(200, changed.statusCode());
+        assertTrue(changed.body().contains("\"cacheCleared\":true"));
         assertEquals(SecurityMode.SECURE, cacheService.getMode());
         assertEquals(0, cacheService.getStats().cacheSize());
 
@@ -137,6 +138,42 @@ class DashboardCacheIntegrationTest {
         assertTrue(response.body().contains("ORIGIN_REQUEST"));
         assertTrue(response.body().contains("ORIGIN_RESPONSE"));
         assertTrue(response.body().contains("CACHE_INSERT"));
+    }
+
+    @Test
+    void modeEndpointDoesNotReportCacheClearWhenModeIsUnchanged() throws Exception {
+        requestProxyHome();
+        HttpResponse<String> changed = dashboardRequest(
+                "/api/mode", "POST", "{\"mode\":\"VULNERABLE\"}"
+        );
+
+        assertEquals(200, changed.statusCode());
+        assertTrue(changed.body().contains("\"cacheCleared\":false"));
+        assertEquals(1, cacheService.getStats().cacheSize());
+    }
+
+    @Test
+    void modeEndpointRejectsMalformedJsonAndUnknownModes() throws Exception {
+        HttpResponse<String> malformed = dashboardRequest("/api/mode", "POST", "{bad");
+        HttpResponse<String> unknown = dashboardRequest(
+                "/api/mode", "POST", "{\"mode\":\"UNKNOWN\"}"
+        );
+
+        assertEquals(400, malformed.statusCode());
+        assertTrue(malformed.body().contains("\"success\":false"));
+        assertEquals(400, unknown.statusCode());
+        assertTrue(unknown.body().contains("\"success\":false"));
+    }
+
+    @Test
+    void dashboardRejectsWrongMethodsAndUnknownEndpointsWithErrorEnvelope() throws Exception {
+        HttpResponse<String> wrongMethod = dashboardRequest("/api/dashboard", "POST", "{}");
+        HttpResponse<String> unknown = dashboardRequest("/api/not-real", "GET", null);
+
+        assertEquals(405, wrongMethod.statusCode());
+        assertTrue(wrongMethod.body().contains("\"success\":false"));
+        assertEquals(404, unknown.statusCode());
+        assertTrue(unknown.body().contains("\"success\":false"));
     }
 
     @Test

@@ -21,8 +21,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /** Local dashboard static server and CacheService-backed Day 2 API. */
 public class DashboardServer implements AutoCloseable {
@@ -37,8 +35,6 @@ public class DashboardServer implements AutoCloseable {
             ".png", "image/png",
             ".ico", "image/x-icon"
     );
-    private static final Pattern MODE_PATTERN =
-            Pattern.compile("\\\"mode\\\"\\s*:\\s*\\\"([A-Za-z_]+)\\\"");
 
     private final int requestedPort;
     private final CacheService cacheService;
@@ -119,7 +115,11 @@ public class DashboardServer implements AutoCloseable {
             path = "/";
         }
         if (path.startsWith(API_PREFIX) || path.equals("/api")) {
-            handleApi(exchange, path);
+            try {
+                handleApi(exchange, path);
+            } catch (RuntimeException exception) {
+                sendErrorEnvelope(exchange, 500, "Internal Server Error");
+            }
             return;
         }
         if (!"GET".equalsIgnoreCase(exchange.getRequestMethod())) {
@@ -234,19 +234,18 @@ public class DashboardServer implements AutoCloseable {
         }
 
         String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-        Matcher matcher = MODE_PATTERN.matcher(body);
-        if (!matcher.find()) {
-            sendErrorEnvelope(exchange, 400, "Request must contain mode: VULNERABLE or SECURE");
-            return;
-        }
         try {
-            SecurityMode mode = SecurityMode.valueOf(matcher.group(1).toUpperCase(java.util.Locale.ROOT));
+            String requestedMode = ModeRequestParser.parse(body);
+            SecurityMode mode = SecurityMode.valueOf(
+                    requestedMode.toUpperCase(java.util.Locale.ROOT)
+            );
+            boolean modeChanged = cacheService.getMode() != mode;
             cacheService.setMode(mode);
-            sendEnvelope(exchange, 200,
-                    "{\"mode\":" + json(cacheService.getMode().name()) + "}",
-                    "Security mode updated");
+            String data = "{\"mode\":" + json(cacheService.getMode().name())
+                    + ",\"cacheCleared\":" + modeChanged + "}";
+            sendEnvelope(exchange, 200, data, "Security mode updated");
         } catch (IllegalArgumentException exception) {
-            sendErrorEnvelope(exchange, 400, "Invalid security mode");
+            sendErrorEnvelope(exchange, 400, "Invalid JSON or security mode");
         }
     }
 

@@ -42,7 +42,9 @@ public class Main {
                     timelineLogger::add
             );
 
-            proxyServer = new ProxyServer(8080, originServer.getPort(), cacheService);
+            proxyServer = new ProxyServer(
+                    8080, originServer.getPort(), cacheService, timelineLogger::add
+            );
             dashboardServer = new DashboardServer(
                     8082, cacheService, timelineLogger, originServer, proxyServer
             );
