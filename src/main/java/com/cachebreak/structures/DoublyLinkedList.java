@@ -1,6 +1,8 @@
 package com.cachebreak.structures;
 
 import java.util.Objects;
+import java.util.ArrayList;
+import java.util.List;
 
 public class DoublyLinkedList<E> {
 
@@ -85,6 +87,21 @@ public class DoublyLinkedList<E> {
         return tail == null ? null : tail.element;
     }
 
+    /**
+     * Returns an immutable snapshot ordered from head to tail.
+     * The head is the most recently used element in the cache.
+     */
+    public List<E> snapshot() {
+        List<E> snapshot = new ArrayList<>(size);
+        Node<E> current = head;
+
+        while (current != null) {
+            snapshot.add(current.element);
+            current = current.next;
+        }
+
+        return List.copyOf(snapshot);
+    }
     public int size() {
         return size;
     }

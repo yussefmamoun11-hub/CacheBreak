@@ -121,6 +121,12 @@ public class CacheStore<E> {
         }
     }
 
+    /**
+     * Returns an immutable snapshot ordered from MRU to LRU.
+     */
+    public synchronized java.util.List<Entry<E>> snapshotEntries() {
+        return lruList.snapshot();
+    }
     public synchronized int size() {
         return entries.size();
     }
