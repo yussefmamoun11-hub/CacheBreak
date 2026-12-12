@@ -1,5 +1,6 @@
 package com.cachebreak.server;
 
+import com.cachebreak.attack.AttackSimulator;
 import com.cachebreak.cache.CacheEntrySnapshot;
 import com.cachebreak.cache.CacheService;
 import com.cachebreak.cache.CacheStats;
@@ -41,6 +42,7 @@ public class DashboardServer implements AutoCloseable {
     private final TimelineLogger timelineLogger;
     private final OriginServer originServer;
     private final ProxyServer proxyServer;
+    private final AttackSimulator attackSimulator;
     private final HttpClient healthClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofMillis(700))
             .build();
@@ -75,6 +77,9 @@ public class DashboardServer implements AutoCloseable {
         this.timelineLogger = timelineLogger;
         this.originServer = originServer;
         this.proxyServer = proxyServer;
+        this.attackSimulator = cacheService == null
+                ? null
+                : new AttackSimulator(proxyServer.getPort(), cacheService, timelineLogger);
     }
 
     public synchronized void start() throws IOException {
@@ -198,6 +203,10 @@ public class DashboardServer implements AutoCloseable {
                         "Cache cleared");
             }
             case "/api/mode" -> handleMode(exchange);
+            case "/api/attack/header" ->
+                    handleAttack(exchange, true);
+            case "/api/attack/query" ->
+                    handleAttack(exchange, false);
             case "/api/timeline" -> {
                 if (!requireMethod(exchange, "GET")) return;
                 StringBuilder data = new StringBuilder("[");
@@ -219,6 +228,70 @@ public class DashboardServer implements AutoCloseable {
         }
     }
 
+    private void handleAttack(HttpExchange exchange, boolean headerAttack)
+            throws IOException {
+
+        if (!requireMethod(exchange, "POST")) {
+            return;
+        }
+
+        String body = new String(
+                exchange.getRequestBody().readAllBytes(),
+                StandardCharsets.UTF_8
+        );
+
+        final String attackerValue;
+
+        try {
+            attackerValue = AttackRequestParser.parse(body);
+        } catch (IllegalArgumentException exception) {
+            sendErrorEnvelope(exchange, 400, "Invalid attack request");
+            return;
+        }
+
+        try {
+            AttackSimulator.AttackResult result = headerAttack
+                    ? attackSimulator.runHeaderAttack(attackerValue)
+                    : attackSimulator.runQueryAttack(attackerValue);
+
+            StringBuilder data = new StringBuilder("{");
+
+            data.append("\"attackType\":").append(json(result.attackType()));
+            data.append(",\"mode\":").append(json(result.mode()));
+            data.append(",\"attackerHttpStatus\":").append(result.attackerHttpStatus());
+            data.append(",\"victimHttpStatus\":").append(result.victimHttpStatus());
+            data.append(",\"attackerCacheStatus\":").append(json(result.attackerCacheStatus()));
+            data.append(",\"victimCacheStatus\":").append(json(result.victimCacheStatus()));
+            data.append(",\"attackerCacheKey\":").append(json(result.attackerCacheKey()));
+            data.append(",\"victimCacheKey\":").append(json(result.victimCacheKey()));
+            data.append(",\"attackerResponse\":").append(json(result.attackerResponse()));
+            data.append(",\"victimResponse\":").append(json(result.victimResponse()));
+            data.append(",\"attackSuccessful\":").append(result.attackSuccessful());
+            data.append(",\"evidence\":[");
+
+            for (int index = 0; index < result.evidence().size(); index++) {
+                if (index > 0) {
+                    data.append(',');
+                }
+                data.append(json(result.evidence().get(index)));
+            }
+
+            data.append("]}");
+
+            sendEnvelope(
+                    exchange,
+                    200,
+                    data.toString(),
+                    "Attack simulation completed"
+            );
+
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            sendErrorEnvelope(exchange, 500, "Attack simulation failed");
+        } catch (IOException | RuntimeException exception) {
+            sendErrorEnvelope(exchange, 500, "Attack simulation failed");
+        }
+    }
     private void handleMode(HttpExchange exchange) throws IOException {
         String method = exchange.getRequestMethod().toUpperCase(java.util.Locale.ROOT);
         if ("GET".equals(method)) {

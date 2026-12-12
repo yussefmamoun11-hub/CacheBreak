@@ -1,0 +1,179 @@
+package com.cachebreak.attack;
+
+import com.cachebreak.cache.CacheEntry;
+import com.cachebreak.cache.CacheKeyBuilder;
+import com.cachebreak.cache.CachePolicy;
+import com.cachebreak.cache.CacheService;
+import com.cachebreak.cache.CacheStore;
+import com.cachebreak.cache.SecurityMode;
+import com.cachebreak.logging.TimelineLogger;
+import com.cachebreak.server.OriginHttpFetcher;
+import com.cachebreak.server.OriginServer;
+import com.cachebreak.server.ProxyServer;
+import com.cachebreak.model.TimelineEvent;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.time.Clock;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class AttackSimulatorTest {
+
+    private OriginServer origin;
+    private ProxyServer proxy;
+    private CacheService cacheService;
+    private TimelineLogger timeline;
+    private AttackSimulator simulator;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        origin = new OriginServer(0);
+        origin.start();
+
+        timeline = new TimelineLogger();
+
+        cacheService = new CacheService(
+                new CacheStore<CacheEntry>(10),
+                new CachePolicy(),
+                new CacheKeyBuilder(),
+                new OriginHttpFetcher(origin.getPort()),
+                Clock.systemUTC(),
+                SecurityMode.VULNERABLE,
+                timeline::add
+        );
+
+        proxy = new ProxyServer(
+                0,
+                origin.getPort(),
+                cacheService,
+                timeline::add
+        );
+        proxy.start();
+
+        simulator = new AttackSimulator(
+                proxy.getPort(),
+                cacheService,
+                timeline
+        );
+    }
+
+    @AfterEach
+    void tearDown() {
+        if (proxy != null) {
+            proxy.close();
+        }
+
+        if (origin != null) {
+            origin.close();
+        }
+    }
+
+    @Test
+    void headerAttackShouldSucceedInVulnerableMode() throws Exception {
+        cacheService.setMode(SecurityMode.VULNERABLE);
+
+        AttackSimulator.AttackResult result =
+                simulator.runHeaderAttack("attacker.example");
+
+        assertEquals("HEADER", result.attackType());
+        assertEquals("VULNERABLE", result.mode());
+        assertEquals(200, result.attackerHttpStatus());
+        assertEquals(200, result.victimHttpStatus());
+
+        assertEquals("MISS", result.attackerCacheStatus());
+        assertEquals("HIT", result.victimCacheStatus());
+
+        assertNotNull(result.attackerCacheKey());
+        assertEquals(result.attackerCacheKey(), result.victimCacheKey());
+
+        assertTrue(result.victimResponse().contains("attacker.example"));
+        assertTrue(result.attackSuccessful());
+    }
+
+    @Test
+    void headerAttackShouldFailInSecureMode() throws Exception {
+        cacheService.setMode(SecurityMode.SECURE);
+
+        AttackSimulator.AttackResult result =
+                simulator.runHeaderAttack("attacker.example");
+
+        assertEquals("SECURE", result.mode());
+        assertEquals("MISS", result.attackerCacheStatus());
+        assertEquals("MISS", result.victimCacheStatus());
+
+        assertNotNull(result.attackerCacheKey());
+        assertNotNull(result.victimCacheKey());
+        assertNotEquals(result.attackerCacheKey(), result.victimCacheKey());
+
+        assertFalse(result.victimResponse().contains("attacker.example"));
+        assertFalse(result.attackSuccessful());
+    }
+
+    @Test
+    void queryAttackShouldSucceedInVulnerableMode() throws Exception {
+        cacheService.setMode(SecurityMode.VULNERABLE);
+
+        AttackSimulator.AttackResult result =
+                simulator.runQueryAttack("attacker-theme");
+
+        assertEquals("QUERY", result.attackType());
+        assertEquals("VULNERABLE", result.mode());
+        assertEquals("MISS", result.attackerCacheStatus());
+        assertEquals("HIT", result.victimCacheStatus());
+
+        assertNotNull(result.attackerCacheKey());
+        assertEquals(result.attackerCacheKey(), result.victimCacheKey());
+
+        assertTrue(result.victimResponse().contains("attacker-theme"));
+        assertTrue(result.attackSuccessful());
+    }
+
+    @Test
+    void queryAttackShouldFailInSecureMode() throws Exception {
+        cacheService.setMode(SecurityMode.SECURE);
+
+        AttackSimulator.AttackResult result =
+                simulator.runQueryAttack("attacker-theme");
+
+        assertEquals("SECURE", result.mode());
+        assertEquals("MISS", result.attackerCacheStatus());
+        assertEquals("MISS", result.victimCacheStatus());
+
+        assertNotNull(result.attackerCacheKey());
+        assertNotNull(result.victimCacheKey());
+        assertNotEquals(result.attackerCacheKey(), result.victimCacheKey());
+
+        assertFalse(result.victimResponse().contains("attacker-theme"));
+        assertFalse(result.attackSuccessful());
+    }
+
+    @Test
+    void simulatorShouldRejectBlankAttackerValue() {
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> simulator.runHeaderAttack(" ")
+        );
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> simulator.runQueryAttack("")
+        );
+    }
+
+    @Test
+    void simulatorShouldRecordItsTimelineEvents() throws Exception {
+        simulator.runHeaderAttack("attacker.example");
+
+        List<String> types = timeline.getEvents()
+                .stream()
+                .map(TimelineEvent::type)
+                .toList();
+
+        assertTrue(types.contains("ATTACK_STARTED"));
+        assertTrue(types.contains("VICTIM_REQUEST"));
+        assertTrue(types.contains("ATTACK_COMPLETED"));
+    }
+}
