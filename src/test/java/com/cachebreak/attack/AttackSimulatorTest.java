@@ -160,8 +160,7 @@ class AttackSimulatorTest {
         assertNotNull(result.attackerCacheKey());
         assertNotNull(result.victimCacheKey());
         assertNotEquals(result.attackerCacheKey(), result.victimCacheKey());
-        assertTrue(result.attackerCacheKey().contains("attacker.example"));
-        assertFalse(result.victimCacheKey().contains("attacker.example"));
+        // Cache keys are SHA-256 digests; assert their relationship, not plaintext contents.
     }
 
     @Test
@@ -184,11 +183,15 @@ class AttackSimulatorTest {
         AttackSimulator.AttackResult second =
                 simulator.runHeaderAttack("second-attacker.example");
 
-        assertTrue(first.attackerCacheKey().contains("first-attacker.example"));
-        assertFalse(first.victimCacheKey().contains("first-attacker.example"));
-        assertTrue(second.attackerCacheKey().contains("second-attacker.example"));
-        assertFalse(second.victimCacheKey().contains("second-attacker.example"));
+        // Secure mode varies the attacker key, while the victim request is identical.
+        assertNotNull(first.attackerCacheKey());
+        assertNotNull(first.victimCacheKey());
+        assertNotNull(second.attackerCacheKey());
+        assertNotNull(second.victimCacheKey());
+        assertNotEquals(first.attackerCacheKey(), first.victimCacheKey());
         assertNotEquals(second.attackerCacheKey(), second.victimCacheKey());
+        assertNotEquals(first.attackerCacheKey(), second.attackerCacheKey());
+        assertEquals(first.victimCacheKey(), second.victimCacheKey());
     }
 
     @Test
