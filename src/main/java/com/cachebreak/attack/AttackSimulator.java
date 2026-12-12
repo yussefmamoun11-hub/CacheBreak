@@ -77,6 +77,7 @@ public class AttackSimulator {
                     attackerValue,
                     attackType
             );
+            ensureSuccessfulProxyResponse(attackerResponse, "Attacker");
 
             String attackerStatus = cacheStatus(attackerResponse);
             String attackerKey = findCacheKey(path, attackEventStart, 0);
@@ -86,6 +87,7 @@ public class AttackSimulator {
                     null,
                     attackType
             );
+            ensureSuccessfulProxyResponse(victimResponse, "Victim");
 
             String victimStatus = cacheStatus(victimResponse);
             String victimKey = findCacheKey(path, attackEventStart, 1);
@@ -175,6 +177,25 @@ public class AttackSimulator {
                 builder.build(),
                 HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)
         );
+    }
+
+    private void ensureSuccessfulProxyResponse(
+            HttpResponse<String> response,
+            String requestRole
+    ) throws IOException {
+        int statusCode = response.statusCode();
+        if (statusCode < 200 || statusCode >= 300) {
+            throw new IOException(
+                    requestRole + " request failed through Proxy with HTTP " + statusCode
+            );
+        }
+
+        String status = cacheStatus(response);
+        if (!"HIT".equals(status) && !"MISS".equals(status)) {
+            throw new IOException(
+                    requestRole + " request did not return a cache HIT or MISS status"
+            );
+        }
     }
 
     private String cacheStatus(HttpResponse<String> response) {

@@ -192,6 +192,32 @@ class AttackSimulatorTest {
     }
 
     @Test
+    void originFailureIsReportedAndLoggedAsAnError() throws Exception {
+        origin.close();
+
+        assertThrows(
+                java.io.IOException.class,
+                () -> simulator.runHeaderAttack("attacker.example")
+        );
+
+        assertTrue(timeline.getEvents().stream()
+                .anyMatch(event -> "ERROR".equals(event.type())));
+    }
+
+    @Test
+    void proxyFailureIsReportedAndLoggedAsAnError() throws Exception {
+        proxy.close();
+
+        assertThrows(
+                java.io.IOException.class,
+                () -> simulator.runQueryAttack("attacker-theme")
+        );
+
+        assertTrue(timeline.getEvents().stream()
+                .anyMatch(event -> "ERROR".equals(event.type())));
+    }
+
+    @Test
     void simulatorShouldRejectBlankAttackerValue() {
         assertThrows(
                 IllegalArgumentException.class,
