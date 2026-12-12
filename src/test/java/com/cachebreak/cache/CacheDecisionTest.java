@@ -80,4 +80,33 @@ class CacheDecisionTest {
 
         assertFalse(decision.cacheable());
     }
+
+    @Test
+    void rejectsNullTtl() {
+        assertThrows(NullPointerException.class, () ->
+                new CacheDecision(
+                        true, null, Set.of(), Set.of(), true
+                )
+        );
+    }
+
+    @Test
+    void rejectsNullVaryHeaders() {
+        assertThrows(NullPointerException.class, () ->
+                new CacheDecision(
+                        true, Duration.ofSeconds(30),
+                        null, Set.of(), true
+                )
+        );
+    }
+
+    @Test
+    void rejectsNullVaryQueryParameters() {
+        assertThrows(NullPointerException.class, () ->
+                new CacheDecision(
+                        true, Duration.ofSeconds(30),
+                        Set.of(), null, true
+                )
+        );
+    }
 }
