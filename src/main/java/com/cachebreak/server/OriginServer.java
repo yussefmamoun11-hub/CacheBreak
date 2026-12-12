@@ -116,6 +116,13 @@ public final class OriginServer implements AutoCloseable {
                     sendResponse(exchange, 200, "theme: " + theme);
                 }
 
+                case "/account" -> {
+                    exchange.getResponseHeaders().set(
+                            "Cache-Control",
+                            "private, no-store"
+                    );
+                    sendResponse(exchange, 200, "Demo account data");
+                }
                 default ->
                         sendResponse(exchange, 404, "Not Found");
             }

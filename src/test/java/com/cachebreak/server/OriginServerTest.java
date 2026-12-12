@@ -244,4 +244,16 @@ class OriginServerTest {
                     "Expected HTTP 400 but received: " + response
             );
         }
-    }}
+    }
+    @Test
+    void accountEndpointReturnsPrivateNoStoreResponse() throws Exception {
+        HttpResponse<String> response = get("/account");
+
+        assertEquals(200, response.statusCode());
+        assertEquals(
+                "private, no-store",
+                response.headers().firstValue("Cache-Control").orElse("")
+        );
+        assertEquals("Demo account data", response.body());
+    }
+}
