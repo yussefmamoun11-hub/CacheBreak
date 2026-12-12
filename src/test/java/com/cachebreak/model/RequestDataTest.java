@@ -78,4 +78,43 @@ class RequestDataTest {
                 () -> new RequestData(
                         "GET", "/home?theme=dark", Map.of(), new HeaderBag(), ""));
     }
+
+    @Test
+    void copiesHeadersAtConstruction() {
+        HeaderBag original = new HeaderBag();
+        original.add("X-Test", "before");
+
+        RequestData request = new RequestData(
+                "GET", "/home", Map.of(), original, ""
+        );
+
+        original.set("X-Test", "after");
+
+        assertEquals("before", request.headers().firstValue("X-Test").orElseThrow());
+    }
+
+    @Test
+    void returnsDefensiveHeaderCopy() {
+        RequestData request = createRequest();
+
+        request.headers().add("X-New", "value");
+
+        assertFalse(request.headers().contains("X-New"));
+    }
+
+    @Test
+    void rejectsRelativePath() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new RequestData(
+                        "GET", "home", Map.of(), new HeaderBag(), ""
+                ));
+    }
+
+    @Test
+    void rejectsEmptyPath() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new RequestData(
+                        "GET", "", Map.of(), new HeaderBag(), ""
+                ));
+    }
 }
