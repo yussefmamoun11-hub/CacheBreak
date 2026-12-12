@@ -151,6 +151,31 @@ class AttackSimulatorTest {
     }
 
     @Test
+    void secureModeReportsDistinctKeysForAttackerAndVictimRequests() throws Exception {
+        cacheService.setMode(SecurityMode.SECURE);
+
+        AttackSimulator.AttackResult result =
+                simulator.runHeaderAttack("attacker.example");
+
+        assertNotNull(result.attackerCacheKey());
+        assertNotNull(result.victimCacheKey());
+        assertNotEquals(result.attackerCacheKey(), result.victimCacheKey());
+        assertTrue(result.attackerCacheKey().contains("attacker.example"));
+        assertFalse(result.victimCacheKey().contains("attacker.example"));
+    }
+
+    @Test
+    void vulnerableModeReportsTheSameKeyForAttackerAndVictimRequests() throws Exception {
+        cacheService.setMode(SecurityMode.VULNERABLE);
+
+        AttackSimulator.AttackResult result =
+                simulator.runHeaderAttack("attacker.example");
+
+        assertNotNull(result.attackerCacheKey());
+        assertEquals(result.attackerCacheKey(), result.victimCacheKey());
+    }
+
+    @Test
     void simulatorShouldRejectBlankAttackerValue() {
         assertThrows(
                 IllegalArgumentException.class,

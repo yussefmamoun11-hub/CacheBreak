@@ -77,7 +77,7 @@ public class AttackSimulator {
             );
 
             String attackerStatus = cacheStatus(attackerResponse);
-            String attackerKey = findCacheKey(path);
+            String attackerKey = findCacheKey(path, 0);
 
             HttpResponse<String> victimResponse = sendRequest(
                     path,
@@ -86,7 +86,7 @@ public class AttackSimulator {
             );
 
             String victimStatus = cacheStatus(victimResponse);
-            String victimKey = findCacheKey(path);
+            String victimKey = findCacheKey(path, 1);
 
             log("VICTIM_REQUEST",
                     "Victim request sent after attacker request",
@@ -182,16 +182,23 @@ public class AttackSimulator {
                 .toUpperCase(Locale.ROOT);
     }
 
-    private String findCacheKey(String path) {
+    /**
+     * Returns the cache key for a specific request occurrence in this attack.
+     * Both attacker and victim requests use the same path, so selecting only
+     * the latest matching event would incorrectly report the victim key twice.
+     */
+    private String findCacheKey(String path, int occurrence) {
         List<TimelineEvent> events = timelineLogger.getEvents();
+        int matchingOccurrence = 0;
 
-        for (int i = events.size() - 1; i >= 0; i--) {
-            TimelineEvent event = events.get(i);
-
+        for (TimelineEvent event : events) {
             if (path.equals(event.path())
                     && ("CACHE_HIT".equals(event.type())
                     || "CACHE_MISS".equals(event.type()))) {
-                return event.cacheKey();
+                if (matchingOccurrence == occurrence) {
+                    return event.cacheKey();
+                }
+                matchingOccurrence++;
             }
         }
 
