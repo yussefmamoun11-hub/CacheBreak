@@ -1,0 +1,151 @@
+package com.cachebreak.server;
+
+import com.cachebreak.cache.CacheEntry;
+import com.cachebreak.cache.CacheKeyBuilder;
+import com.cachebreak.cache.CachePolicy;
+import com.cachebreak.cache.CacheService;
+import com.cachebreak.cache.CacheStore;
+import com.cachebreak.cache.SecurityMode;
+import com.cachebreak.logging.TimelineLogger;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Clock;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class DashboardCacheIntegrationTest {
+
+    private OriginServer origin;
+    private ProxyServer proxy;
+    private DashboardServer dashboard;
+    private CacheService cacheService;
+    private HttpClient client;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        origin = new OriginServer(0);
+        origin.start();
+        TimelineLogger timeline = new TimelineLogger();
+        cacheService = new CacheService(
+                new CacheStore<CacheEntry>(10),
+                new CachePolicy(),
+                new CacheKeyBuilder(),
+                new OriginHttpFetcher(origin.getPort()),
+                Clock.systemUTC(),
+                SecurityMode.VULNERABLE,
+                timeline::add
+        );
+        proxy = new ProxyServer(0, origin.getPort(), cacheService);
+        proxy.start();
+        dashboard = new DashboardServer(0, cacheService, timeline, origin, proxy);
+        dashboard.start();
+        client = HttpClient.newHttpClient();
+    }
+
+    @AfterEach
+    void tearDown() {
+        if (dashboard != null) dashboard.close();
+        if (proxy != null) proxy.close();
+        if (origin != null) origin.close();
+    }
+
+    private HttpResponse<String> dashboardRequest(String path, String method, String body)
+            throws Exception {
+        HttpRequest.Builder builder = HttpRequest.newBuilder()
+                .uri(URI.create("http://127.0.0.1:" + dashboard.getPort() + path));
+        if ("POST".equals(method)) {
+            builder.header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(body == null ? "" : body));
+        } else {
+            builder.GET();
+        }
+        return client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private void requestProxyHome() throws Exception {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create("http://127.0.0.1:" + proxy.getPort() + "/home"))
+                .GET().build();
+        client.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
+    void dashboardStatisticsComeFromLiveCacheService() throws Exception {
+        requestProxyHome();
+        HttpResponse<String> response = dashboardRequest("/api/dashboard", "GET", null);
+
+        assertEquals(200, response.statusCode());
+        assertTrue(response.body().contains("\"success\":true"));
+        assertTrue(response.body().contains("\"totalRequests\":1"));
+        assertTrue(response.body().contains("\"cacheMisses\":1"));
+        assertTrue(response.body().contains("\"cacheSize\":1"));
+    }
+
+    @Test
+    void cacheInspectorMapsJavaStatusCodeToContractStatus() throws Exception {
+        requestProxyHome();
+        HttpResponse<String> response = dashboardRequest("/api/cache", "GET", null);
+
+        assertEquals(200, response.statusCode());
+        assertTrue(response.body().contains("\"path\":\"/home\""));
+        assertTrue(response.body().contains("\"status\":200"));
+        assertTrue(response.body().contains("\"remainingTtlSeconds\""));
+        assertTrue(response.body().contains("\"lruPosition\":1"));
+        assertTrue(response.body().contains("\"bodyPreview\""));
+        assertFalse(response.body().contains("\"statusCode\""));
+    }
+
+    @Test
+    void clearEndpointClearsTheActualCache() throws Exception {
+        requestProxyHome();
+        HttpResponse<String> clear = dashboardRequest("/api/cache/clear", "POST", "");
+
+        assertEquals(200, clear.statusCode());
+        assertTrue(clear.body().contains("\"cleared\":true"));
+        assertEquals(0, cacheService.getStats().cacheSize());
+        assertTrue(cacheService.getEntries().isEmpty());
+    }
+
+    @Test
+    void modeEndpointChangesModeAndClearsCache() throws Exception {
+        requestProxyHome();
+        HttpResponse<String> changed = dashboardRequest(
+                "/api/mode", "POST", "{\"mode\":\"SECURE\"}"
+        );
+
+        assertEquals(200, changed.statusCode());
+        assertEquals(SecurityMode.SECURE, cacheService.getMode());
+        assertEquals(0, cacheService.getStats().cacheSize());
+
+        HttpResponse<String> current = dashboardRequest("/api/mode", "GET", null);
+        assertTrue(current.body().contains("\"mode\":\"SECURE\""));
+    }
+
+    @Test
+    void timelineEndpointReturnsCacheEvents() throws Exception {
+        requestProxyHome();
+        HttpResponse<String> response = dashboardRequest("/api/timeline", "GET", null);
+
+        assertEquals(200, response.statusCode());
+        assertTrue(response.body().contains("CACHE_MISS"));
+        assertTrue(response.body().contains("ORIGIN_REQUEST"));
+        assertTrue(response.body().contains("ORIGIN_RESPONSE"));
+        assertTrue(response.body().contains("CACHE_INSERT"));
+    }
+
+    @Test
+    void healthEndpointChecksAllRunningComponents() throws Exception {
+        HttpResponse<String> response = dashboardRequest("/api/health", "GET", null);
+
+        assertEquals(200, response.statusCode());
+        assertTrue(response.body().contains("\"dashboard\":\"UP\""));
+        assertTrue(response.body().contains("\"origin\":\"UP\""));
+        assertTrue(response.body().contains("\"proxy\":\"UP\""));
+    }
+}

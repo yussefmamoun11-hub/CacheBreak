@@ -181,3 +181,13 @@ Run the verification again before using this handoff.
 ## Push status
 
 Not pushed. Awaiting explicit authorization.
+## Day 2 Integration Wiring
+
+- Main creates one CacheService instance and shares it with ProxyServer and DashboardServer.
+- OriginHttpFetcher implements the real local HTTP adapter to OriginServer.
+- ProxyServer uses CacheService when constructed with the CacheService-aware constructor.
+- X-Cache-Status response header exposes MISS, HIT or BYPASS for local verification.
+- DashboardServer live API routes: /api/health, /api/dashboard, /api/cache, /api/cache/clear, /api/mode and /api/timeline.
+- Cache inspector maps CacheEntrySnapshot.statusCode() to API JSON field status, matching the frozen contract.
+- Timeline uses the shared TimelineLogger instance through timelineLogger::add.
+- Integration tests: ProxyCacheIntegrationTest and DashboardCacheIntegrationTest.
