@@ -269,6 +269,51 @@ class DashboardCacheIntegrationTest {
     }
 
     @Test
+    void attackEndpointsRejectEmptyAndMissingAttackerValues() throws Exception {
+        HttpResponse<String> empty = dashboardRequest(
+                "/api/attack/header", "POST", ""
+        );
+        HttpResponse<String> missing = dashboardRequest(
+                "/api/attack/query", "POST", "{}"
+        );
+
+        assertEquals(400, empty.statusCode());
+        assertTrue(empty.body().contains("\\"success\\":false"));
+        assertEquals(400, missing.statusCode());
+        assertTrue(missing.body().contains("\\"success\\":false"));
+    }
+
+    @Test
+    void attackEndpointReturnsInternalErrorWhenOriginIsUnavailable() throws Exception {
+        origin.close();
+
+        HttpResponse<String> response = dashboardRequest(
+                "/api/attack/header",
+                "POST",
+                "{\\"attackerValue\\":\\"attacker.example\\"}"
+        );
+
+        assertEquals(500, response.statusCode());
+        assertTrue(response.body().contains("\\"success\\":false"));
+        assertTrue(response.body().contains("Attack simulation failed"));
+    }
+
+    @Test
+    void attackEndpointReturnsInternalErrorWhenProxyIsUnavailable() throws Exception {
+        proxy.close();
+
+        HttpResponse<String> response = dashboardRequest(
+                "/api/attack/query",
+                "POST",
+                "{\\"attackerValue\\":\\"attacker-theme\\"}"
+        );
+
+        assertEquals(500, response.statusCode());
+        assertTrue(response.body().contains("\\"success\\":false"));
+        assertTrue(response.body().contains("Attack simulation failed"));
+    }
+
+    @Test
     void attackEndpointsRejectWrongHttpMethod() throws Exception {
         HttpResponse<String> response = dashboardRequest(
                 "/api/attack/header", "GET", null
