@@ -278,9 +278,9 @@ class DashboardCacheIntegrationTest {
         );
 
         assertEquals(400, empty.statusCode());
-        assertTrue(empty.body().contains("\\"success\\":false"));
+        assertTrue(empty.body().contains("\"success\":false"));
         assertEquals(400, missing.statusCode());
-        assertTrue(missing.body().contains("\\"success\\":false"));
+        assertTrue(missing.body().contains("\"success\":false"));
     }
 
     @Test
@@ -290,11 +290,11 @@ class DashboardCacheIntegrationTest {
         HttpResponse<String> response = dashboardRequest(
                 "/api/attack/header",
                 "POST",
-                "{\\"attackerValue\\":\\"attacker.example\\"}"
+                "{\"attackerValue\":\"attacker.example\"}"
         );
 
         assertEquals(500, response.statusCode());
-        assertTrue(response.body().contains("\\"success\\":false"));
+        assertTrue(response.body().contains("\"success\":false"));
         assertTrue(response.body().contains("Attack simulation failed"));
     }
 
@@ -305,11 +305,11 @@ class DashboardCacheIntegrationTest {
         HttpResponse<String> response = dashboardRequest(
                 "/api/attack/query",
                 "POST",
-                "{\\"attackerValue\\":\\"attacker-theme\\"}"
+                "{\"attackerValue\":\"attacker-theme\"}"
         );
 
         assertEquals(500, response.statusCode());
-        assertTrue(response.body().contains("\\"success\\":false"));
+        assertTrue(response.body().contains("\"success\":false"));
         assertTrue(response.body().contains("Attack simulation failed"));
     }
 
