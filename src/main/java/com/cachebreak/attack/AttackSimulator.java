@@ -70,6 +70,8 @@ public class AttackSimulator {
                 path, null);
 
         try {
+            int attackEventStart = timelineLogger.size();
+
             HttpResponse<String> attackerResponse = sendRequest(
                     path,
                     attackerValue,
@@ -77,7 +79,7 @@ public class AttackSimulator {
             );
 
             String attackerStatus = cacheStatus(attackerResponse);
-            String attackerKey = findCacheKey(path, 0);
+            String attackerKey = findCacheKey(path, attackEventStart, 0);
 
             HttpResponse<String> victimResponse = sendRequest(
                     path,
@@ -86,7 +88,7 @@ public class AttackSimulator {
             );
 
             String victimStatus = cacheStatus(victimResponse);
-            String victimKey = findCacheKey(path, 1);
+            String victimKey = findCacheKey(path, attackEventStart, 1);
 
             log("VICTIM_REQUEST",
                     "Victim request sent after attacker request",
@@ -187,11 +189,12 @@ public class AttackSimulator {
      * Both attacker and victim requests use the same path, so selecting only
      * the latest matching event would incorrectly report the victim key twice.
      */
-    private String findCacheKey(String path, int occurrence) {
+    private String findCacheKey(String path, int startIndex, int occurrence) {
         List<TimelineEvent> events = timelineLogger.getEvents();
         int matchingOccurrence = 0;
 
-        for (TimelineEvent event : events) {
+        for (int index = Math.min(startIndex, events.size()); index < events.size(); index++) {
+            TimelineEvent event = events.get(index);
             if (path.equals(event.path())
                     && ("CACHE_HIT".equals(event.type())
                     || "CACHE_MISS".equals(event.type()))) {

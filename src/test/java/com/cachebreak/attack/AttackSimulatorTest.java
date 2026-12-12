@@ -176,6 +176,22 @@ class AttackSimulatorTest {
     }
 
     @Test
+    void repeatedAttacksUseOnlyTheirOwnTimelineCacheEvents() throws Exception {
+        cacheService.setMode(SecurityMode.SECURE);
+
+        AttackSimulator.AttackResult first =
+                simulator.runHeaderAttack("first-attacker.example");
+        AttackSimulator.AttackResult second =
+                simulator.runHeaderAttack("second-attacker.example");
+
+        assertTrue(first.attackerCacheKey().contains("first-attacker.example"));
+        assertFalse(first.victimCacheKey().contains("first-attacker.example"));
+        assertTrue(second.attackerCacheKey().contains("second-attacker.example"));
+        assertFalse(second.victimCacheKey().contains("second-attacker.example"));
+        assertNotEquals(second.attackerCacheKey(), second.victimCacheKey());
+    }
+
+    @Test
     void simulatorShouldRejectBlankAttackerValue() {
         assertThrows(
                 IllegalArgumentException.class,
