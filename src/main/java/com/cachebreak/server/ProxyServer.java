@@ -120,6 +120,13 @@ public class ProxyServer implements AutoCloseable {
 
     private void handleRequest(HttpExchange exchange) throws IOException {
         try {
+            // Health probes are operational checks, not user traffic.
+            // Handle them here so they never enter CacheService or affect its counters/timeline.
+            if ("/health".equals(exchange.getRequestURI().getPath())) {
+                sendHealth(exchange);
+                return;
+            }
+
             if (cacheService != null) {
                 forwardThroughCache(exchange);
             } else {
@@ -176,6 +183,22 @@ public class ProxyServer implements AutoCloseable {
         }
     }
 
+
+    private void sendHealth(HttpExchange exchange) throws IOException {
+        if (!"GET".equalsIgnoreCase(exchange.getRequestMethod())) {
+            exchange.getResponseHeaders().set("Allow", "GET");
+            sendError(exchange, 405, "Method Not Allowed");
+            return;
+        }
+
+        byte[] body = "OK".getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set("Content-Type", "text/plain; charset=utf-8");
+        exchange.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
+        exchange.sendResponseHeaders(200, body.length);
+        try (var output = exchange.getResponseBody()) {
+            output.write(body);
+        }
+    }
     private RequestData toRequestData(HttpExchange exchange) throws IOException {
         URI uri = exchange.getRequestURI();
         String path = uri.getPath();

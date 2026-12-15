@@ -1,5 +1,6 @@
 package com.cachebreak.server;
 
+import com.cachebreak.attack.AttackSimulator;
 import com.cachebreak.cache.CacheEntrySnapshot;
 import com.cachebreak.cache.CacheService;
 import com.cachebreak.cache.CacheStats;
@@ -41,6 +42,8 @@ public class DashboardServer implements AutoCloseable {
     private final TimelineLogger timelineLogger;
     private final OriginServer originServer;
     private final ProxyServer proxyServer;
+    private final AttackSimulator attackSimulator;
+    private final java.util.ArrayDeque<ExternalAttackRun> externalAttackRuns = new java.util.ArrayDeque<>();
     private final HttpClient healthClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofMillis(700))
             .build();
@@ -75,6 +78,9 @@ public class DashboardServer implements AutoCloseable {
         this.timelineLogger = timelineLogger;
         this.originServer = originServer;
         this.proxyServer = proxyServer;
+        this.attackSimulator = cacheService == null
+                ? null
+                : new AttackSimulator(proxyServer.getPort(), cacheService, timelineLogger);
     }
 
     public synchronized void start() throws IOException {
@@ -198,6 +204,11 @@ public class DashboardServer implements AutoCloseable {
                         "Cache cleared");
             }
             case "/api/mode" -> handleMode(exchange);
+            case "/api/attack/header" ->
+                    handleAttack(exchange, true);
+            case "/api/attack/query" ->
+                    handleAttack(exchange, false);
+            case "/api/attack/runs" -> handleExternalAttackRuns(exchange);
             case "/api/timeline" -> {
                 if (!requireMethod(exchange, "GET")) return;
                 StringBuilder data = new StringBuilder("[");
@@ -219,6 +230,243 @@ public class DashboardServer implements AutoCloseable {
         }
     }
 
+    private void handleAttack(HttpExchange exchange, boolean headerAttack)
+            throws IOException {
+
+        if (!requireMethod(exchange, "POST")) {
+            return;
+        }
+
+        String body = new String(
+                exchange.getRequestBody().readAllBytes(),
+                StandardCharsets.UTF_8
+        );
+
+        final String attackerValue;
+
+        try {
+            attackerValue = AttackRequestParser.parse(body);
+        } catch (IllegalArgumentException exception) {
+            sendErrorEnvelope(exchange, 400, "Invalid attack request");
+            return;
+        }
+
+        try {
+            AttackSimulator.AttackResult result = headerAttack
+                    ? attackSimulator.runHeaderAttack(attackerValue)
+                    : attackSimulator.runQueryAttack(attackerValue);
+
+            StringBuilder data = new StringBuilder("{");
+
+            data.append("\"attackType\":").append(json(result.attackType()));
+            data.append(",\"mode\":").append(json(result.mode()));
+            data.append(",\"attackerHttpStatus\":").append(result.attackerHttpStatus());
+            data.append(",\"victimHttpStatus\":").append(result.victimHttpStatus());
+            data.append(",\"attackerCacheStatus\":").append(json(result.attackerCacheStatus()));
+            data.append(",\"victimCacheStatus\":").append(json(result.victimCacheStatus()));
+            data.append(",\"attackerCacheKey\":").append(json(result.attackerCacheKey()));
+            data.append(",\"victimCacheKey\":").append(json(result.victimCacheKey()));
+            data.append(",\"attackerResponse\":").append(json(result.attackerResponse()));
+            data.append(",\"victimResponse\":").append(json(result.victimResponse()));
+            data.append(",\"attackSuccessful\":").append(result.attackSuccessful());
+            data.append(",\"evidence\":[");
+
+            for (int index = 0; index < result.evidence().size(); index++) {
+                if (index > 0) {
+                    data.append(',');
+                }
+                data.append(json(result.evidence().get(index)));
+            }
+
+            data.append("]}");
+
+            sendEnvelope(
+                    exchange,
+                    200,
+                    data.toString(),
+                    "Attack simulation completed"
+            );
+
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            sendErrorEnvelope(exchange, 500, "Attack simulation failed");
+        } catch (IOException | RuntimeException exception) {
+            sendErrorEnvelope(exchange, 500, "Attack simulation failed");
+        }
+    }
+    private void handleExternalAttackRuns(HttpExchange exchange) throws IOException {
+        String method = exchange.getRequestMethod().toUpperCase(java.util.Locale.ROOT);
+
+        if ("GET".equals(method)) {
+            java.util.List<ExternalAttackRun> snapshot;
+            synchronized (externalAttackRuns) {
+                snapshot = new java.util.ArrayList<>(externalAttackRuns);
+            }
+            StringBuilder data = new StringBuilder("[");
+            for (int i = 0; i < snapshot.size(); i++) {
+                if (i > 0) data.append(',');
+                data.append(externalAttackRunJson(snapshot.get(i)));
+            }
+            data.append(']');
+            sendEnvelope(exchange, 200, data.toString(), "External attack runs retrieved");
+            return;
+        }
+
+        if (!"POST".equals(method)) {
+            exchange.getResponseHeaders().set("Allow", "GET, POST");
+            sendErrorEnvelope(exchange, 405, "Method Not Allowed");
+            return;
+        }
+
+        String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+        if (body.length() > 200_000) {
+            sendErrorEnvelope(exchange, 413, "Attack run payload is too large");
+            return;
+        }
+
+        try {
+            java.util.Map<String, String> fields = parseAttackRunForm(body);
+            String runId = requiredAttackField(fields, "runId", 64);
+            String attackType = requiredAttackField(fields, "attackType", 10).toUpperCase(java.util.Locale.ROOT);
+            String mode = requiredAttackField(fields, "mode", 16).toUpperCase(java.util.Locale.ROOT);
+            String attackerValue = requiredAttackField(fields, "attackerValue", 200);
+            int attackerHttp = Integer.parseInt(requiredAttackField(fields, "attackerHttpStatus", 3));
+            int victimHttp = Integer.parseInt(requiredAttackField(fields, "victimHttpStatus", 3));
+            String attackerStatus = requiredAttackField(fields, "attackerCacheStatus", 8).toUpperCase(java.util.Locale.ROOT);
+            String victimStatus = requiredAttackField(fields, "victimCacheStatus", 8).toUpperCase(java.util.Locale.ROOT);
+            String attackerKey = requiredAttackField(fields, "attackerCacheKey", 2048);
+            String victimKey = requiredAttackField(fields, "victimCacheKey", 2048);
+            String attackerResponse = fields.getOrDefault("attackerResponse", "");
+            String victimResponse = fields.getOrDefault("victimResponse", "");
+
+            if (!runId.matches("[A-Za-z0-9_-]{1,64}")
+                    || !("HEADER".equals(attackType) || "QUERY".equals(attackType))
+                    || !("VULNERABLE".equals(mode) || "SECURE".equals(mode))
+                    || attackerHttp < 200 || attackerHttp > 599
+                    || victimHttp < 200 || victimHttp > 599
+                    || !("HIT".equals(attackerStatus) || "MISS".equals(attackerStatus))
+                    || !("HIT".equals(victimStatus) || "MISS".equals(victimStatus))
+                    || attackerValue.contains("\r") || attackerValue.contains("\n")
+                    || attackerResponse.length() > 80_000 || victimResponse.length() > 80_000) {
+                throw new IllegalArgumentException("Invalid attack run fields");
+            }
+
+            String path = "HEADER".equals(attackType) ? "/reflect" : "/reflect-query";
+            boolean sameKey = attackerKey.equals(victimKey);
+            boolean victimContains = victimResponse.contains(attackerValue);
+            boolean successful = "VULNERABLE".equals(mode)
+                    && attackerHttp >= 200 && attackerHttp < 300
+                    && victimHttp >= 200 && victimHttp < 300
+                    && "MISS".equals(attackerStatus)
+                    && "HIT".equals(victimStatus)
+                    && sameKey
+                    && victimContains;
+
+            ExternalAttackRun run = new ExternalAttackRun(
+                    runId,
+                    java.time.Instant.now().toString(),
+                    attackType,
+                    mode,
+                    attackerValue,
+                    attackerHttp,
+                    victimHttp,
+                    attackerStatus,
+                    victimStatus,
+                    attackerKey,
+                    victimKey,
+                    attackerResponse,
+                    victimResponse,
+                    sameKey,
+                    victimContains,
+                    successful
+            );
+
+            synchronized (externalAttackRuns) {
+                externalAttackRuns.addFirst(run);
+                while (externalAttackRuns.size() > 25) {
+                    externalAttackRuns.removeLast();
+                }
+            }
+
+            timelineLogger.add(new TimelineEvent(
+                    java.time.Instant.now(),
+                    "ATTACK_COMPLETED",
+                    "External Red Team " + attackType + " run " + runId
+                            + " registered. Successful: " + successful,
+                    path,
+                    victimKey
+            ));
+
+            sendEnvelope(exchange, 201, externalAttackRunJson(run), "External attack run recorded");
+        } catch (IllegalArgumentException exception) {
+            sendErrorEnvelope(exchange, 400, "Invalid external attack run: " + exception.getMessage());
+        }
+    }
+
+    private java.util.Map<String, String> parseAttackRunForm(String body) {
+        java.util.Map<String, String> values = new java.util.LinkedHashMap<>();
+        if (body == null || body.isBlank()) {
+            throw new IllegalArgumentException("Empty form body");
+        }
+        for (String pair : body.split("&", -1)) {
+            int equals = pair.indexOf('=');
+            if (equals <= 0) throw new IllegalArgumentException("Malformed form field");
+            String key = java.net.URLDecoder.decode(pair.substring(0, equals), StandardCharsets.UTF_8);
+            String value = java.net.URLDecoder.decode(pair.substring(equals + 1), StandardCharsets.UTF_8);
+            if (values.putIfAbsent(key, value) != null) {
+                throw new IllegalArgumentException("Duplicate form field: " + key);
+            }
+        }
+        return values;
+    }
+
+    private String requiredAttackField(java.util.Map<String, String> fields, String name, int maxLength) {
+        String value = fields.get(name);
+        if (value == null || value.isBlank() || value.length() > maxLength) {
+            throw new IllegalArgumentException("Missing or invalid " + name);
+        }
+        return value;
+    }
+
+    private String externalAttackRunJson(ExternalAttackRun run) {
+        return "{"
+                + "\"runId\":" + json(run.runId())
+                + ",\"recordedAt\":" + json(run.recordedAt())
+                + ",\"attackType\":" + json(run.attackType())
+                + ",\"mode\":" + json(run.mode())
+                + ",\"attackerValue\":" + json(run.attackerValue())
+                + ",\"attackerHttpStatus\":" + run.attackerHttpStatus()
+                + ",\"victimHttpStatus\":" + run.victimHttpStatus()
+                + ",\"attackerCacheStatus\":" + json(run.attackerCacheStatus())
+                + ",\"victimCacheStatus\":" + json(run.victimCacheStatus())
+                + ",\"attackerCacheKey\":" + json(run.attackerCacheKey())
+                + ",\"victimCacheKey\":" + json(run.victimCacheKey())
+                + ",\"attackerResponse\":" + json(run.attackerResponse())
+                + ",\"victimResponse\":" + json(run.victimResponse())
+                + ",\"sameKey\":" + run.sameKey()
+                + ",\"victimContainsAttackerValue\":" + run.victimContainsAttackerValue()
+                + ",\"attackSuccessful\":" + run.attackSuccessful()
+                + "}";
+    }
+
+    private record ExternalAttackRun(
+            String runId,
+            String recordedAt,
+            String attackType,
+            String mode,
+            String attackerValue,
+            int attackerHttpStatus,
+            int victimHttpStatus,
+            String attackerCacheStatus,
+            String victimCacheStatus,
+            String attackerCacheKey,
+            String victimCacheKey,
+            String attackerResponse,
+            String victimResponse,
+            boolean sameKey,
+            boolean victimContainsAttackerValue,
+            boolean attackSuccessful
+    ) { }
     private void handleMode(HttpExchange exchange) throws IOException {
         String method = exchange.getRequestMethod().toUpperCase(java.util.Locale.ROOT);
         if ("GET".equals(method)) {

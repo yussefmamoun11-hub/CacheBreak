@@ -185,4 +185,141 @@ class DashboardCacheIntegrationTest {
         assertTrue(response.body().contains("\"origin\":\"UP\""));
         assertTrue(response.body().contains("\"proxy\":\"UP\""));
     }
+
+    @Test
+    void headerAttackEndpointReturnsLiveVulnerableResult() throws Exception {
+        HttpResponse<String> response = dashboardRequest(
+                "/api/attack/header",
+                "POST",
+                "{\"attackerValue\":\"attacker.example\"}"
+        );
+
+        assertEquals(200, response.statusCode());
+        assertTrue(response.body().contains("\"success\":true"));
+        assertTrue(response.body().contains("\"attackType\":\"HEADER\""));
+        assertTrue(response.body().contains("\"mode\":\"VULNERABLE\""));
+        assertTrue(response.body().contains("\"attackerCacheStatus\":\"MISS\""));
+        assertTrue(response.body().contains("\"victimCacheStatus\":\"HIT\""));
+        assertTrue(response.body().contains("\"attackSuccessful\":true"));
+        assertTrue(response.body().contains("attacker.example"));
+    }
+
+    @Test
+    void queryAttackEndpointReturnsLiveVulnerableResult() throws Exception {
+        HttpResponse<String> response = dashboardRequest(
+                "/api/attack/query",
+                "POST",
+                "{\"attackerValue\":\"attacker-theme\"}"
+        );
+
+        assertEquals(200, response.statusCode());
+        assertTrue(response.body().contains("\"success\":true"));
+        assertTrue(response.body().contains("\"attackType\":\"QUERY\""));
+        assertTrue(response.body().contains("\"mode\":\"VULNERABLE\""));
+        assertTrue(response.body().contains("\"attackerCacheStatus\":\"MISS\""));
+        assertTrue(response.body().contains("\"victimCacheStatus\":\"HIT\""));
+        assertTrue(response.body().contains("\"attackSuccessful\":true"));
+        assertTrue(response.body().contains("attacker-theme"));
+    }
+
+    @Test
+    void attackEndpointsReturnSecureResultsWhenSecureModeIsEnabled() throws Exception {
+        cacheService.setMode(SecurityMode.SECURE);
+
+        HttpResponse<String> headerResponse = dashboardRequest(
+                "/api/attack/header",
+                "POST",
+                "{\"attackerValue\":\"attacker.example\"}"
+        );
+
+        assertEquals(200, headerResponse.statusCode());
+        assertTrue(headerResponse.body().contains("\"mode\":\"SECURE\""));
+        assertTrue(headerResponse.body().contains("\"attackerCacheStatus\":\"MISS\""));
+        assertTrue(headerResponse.body().contains("\"victimCacheStatus\":\"MISS\""));
+        assertTrue(headerResponse.body().contains("\"attackSuccessful\":false"));
+
+        HttpResponse<String> queryResponse = dashboardRequest(
+                "/api/attack/query",
+                "POST",
+                "{\"attackerValue\":\"attacker-theme\"}"
+        );
+
+        assertEquals(200, queryResponse.statusCode());
+        assertTrue(queryResponse.body().contains("\"mode\":\"SECURE\""));
+        assertTrue(queryResponse.body().contains("\"attackerCacheStatus\":\"MISS\""));
+        assertTrue(queryResponse.body().contains("\"victimCacheStatus\":\"MISS\""));
+        assertTrue(queryResponse.body().contains("\"attackSuccessful\":false"));
+    }
+
+    @Test
+    void attackEndpointsRejectInvalidRequestBodies() throws Exception {
+        HttpResponse<String> malformed = dashboardRequest(
+                "/api/attack/header", "POST", "{bad"
+        );
+
+        HttpResponse<String> blankValue = dashboardRequest(
+                "/api/attack/query", "POST", "{\"attackerValue\":\" \"}"
+        );
+
+        assertEquals(400, malformed.statusCode());
+        assertTrue(malformed.body().contains("\"success\":false"));
+
+        assertEquals(400, blankValue.statusCode());
+        assertTrue(blankValue.body().contains("\"success\":false"));
+    }
+
+    @Test
+    void attackEndpointsRejectEmptyAndMissingAttackerValues() throws Exception {
+        HttpResponse<String> empty = dashboardRequest(
+                "/api/attack/header", "POST", ""
+        );
+        HttpResponse<String> missing = dashboardRequest(
+                "/api/attack/query", "POST", "{}"
+        );
+
+        assertEquals(400, empty.statusCode());
+        assertTrue(empty.body().contains("\"success\":false"));
+        assertEquals(400, missing.statusCode());
+        assertTrue(missing.body().contains("\"success\":false"));
+    }
+
+    @Test
+    void attackEndpointReturnsInternalErrorWhenOriginIsUnavailable() throws Exception {
+        origin.close();
+
+        HttpResponse<String> response = dashboardRequest(
+                "/api/attack/header",
+                "POST",
+                "{\"attackerValue\":\"attacker.example\"}"
+        );
+
+        assertEquals(500, response.statusCode());
+        assertTrue(response.body().contains("\"success\":false"));
+        assertTrue(response.body().contains("Attack simulation failed"));
+    }
+
+    @Test
+    void attackEndpointReturnsInternalErrorWhenProxyIsUnavailable() throws Exception {
+        proxy.close();
+
+        HttpResponse<String> response = dashboardRequest(
+                "/api/attack/query",
+                "POST",
+                "{\"attackerValue\":\"attacker-theme\"}"
+        );
+
+        assertEquals(500, response.statusCode());
+        assertTrue(response.body().contains("\"success\":false"));
+        assertTrue(response.body().contains("Attack simulation failed"));
+    }
+
+    @Test
+    void attackEndpointsRejectWrongHttpMethod() throws Exception {
+        HttpResponse<String> response = dashboardRequest(
+                "/api/attack/header", "GET", null
+        );
+
+        assertEquals(405, response.statusCode());
+        assertTrue(response.body().contains("\"success\":false"));
+    }
 }

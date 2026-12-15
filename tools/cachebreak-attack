@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+exec "/home/mamoun/.cache/cachebreak-full-campaign-venv/bin/python" "/mnt/c/Users/user/CacheBreak-full-attack-lab/tools/cachebreak_redteam.py" "$@"

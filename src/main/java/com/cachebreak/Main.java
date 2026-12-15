@@ -45,12 +45,14 @@ public class Main {
             proxyServer = new ProxyServer(
                     8080, originServer.getPort(), cacheService, timelineLogger::add
             );
+
+            proxyServer.start();
+            System.out.println("[OK] Cache Proxy: http://127.0.0.1:8080");
+
             dashboardServer = new DashboardServer(
                     8082, cacheService, timelineLogger, originServer, proxyServer
             );
 
-            proxyServer.start();
-            System.out.println("[OK] Cache Proxy: http://127.0.0.1:8080");
             dashboardServer.start();
             System.out.println("[OK] Dashboard API/UI: http://127.0.0.1:8082");
             System.out.println();
