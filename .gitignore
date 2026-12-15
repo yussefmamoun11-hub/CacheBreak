@@ -1,4 +1,8 @@
+# Java / Maven build output
 target/
+*.class
+
+# IDE and OS files
 .idea/
 .vscode/
 *.iml
@@ -6,3 +10,35 @@ target/
 .project
 .settings/
 .DS_Store
+Thumbs.db
+
+# Python environments and caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local execution output and evidence
+CacheBreak-Evidence/
+evidence/
+reports/
+*.log
+
+# Local backups and transient installer files
+tools/backups/
+*.bak
+*.tmp
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.pfx
+*.key
+id_rsa
+id_ed25519
