@@ -1,10 +1,29 @@
 # CacheBreak
 
+
+[![Java CI](https://github.com/yussefmamoun11-hub/CacheBreak/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yussefmamoun11-hub/CacheBreak/actions/workflows/ci.yml)
+[![Java](https://img.shields.io/badge/Java-21-ED8B00?logo=openjdk&logoColor=white)](https://openjdk.org/)
+[![Maven](https://img.shields.io/badge/Build-Apache%20Maven-C71A36?logo=apachemaven&logoColor=white)](https://maven.apache.org/)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Ubuntu-0078D4?logo=windows&logoColor=white)](https://ubuntu.com/)
+
+
 **A Java-based web cache security lab for analyzing cache-key behavior, demonstrating web cache poisoning, and validating defensive cache-key policies.**
 
 CacheBreak provides a local, reproducible environment in which an operator can observe how request inputs influence cache identity, compare vulnerable and secure modes, and inspect the resulting HTTP and cache-decision evidence through a live dashboard.
 
 > **Scope:** CacheBreak is an educational security-testing lab. Run it only against the local services started by this project or another environment you own and are explicitly authorized to test.
+
+
+## Documentation
+
+- [Architecture](docs/ARCHITECTURE.md) — runtime components and request flow.
+- [API Reference](docs/API_REFERENCE.md) — Dashboard endpoints and response contracts.
+- [Threat Model](docs/THREAT_MODEL.md) — assets, trust boundaries, and security assumptions.
+- [Testing](docs/TESTING.md) — regression coverage and CI workflow.
+- [Demo Runbook](docs/DEMO_RUNBOOK.md) — reproducible local demonstration steps.
+- [Release Notes](docs/RELEASE_NOTES.md) — validated campaign snapshot and known operational boundaries.
+- [Security Policy](SECURITY.md) — responsible use and security reporting.
+- [Contributing](CONTRIBUTING.md) — development and contribution workflow.
 
 ## Capability overview
 
